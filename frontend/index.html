@@ -1,0 +1,1722 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ShelfSnoop — Shopify Competitor Intelligence</title>
+  <style>
+    :root {
+      --bg: #F6F6F7;
+      --surface: #FFFFFF;
+      --surface-subdued: #FAFBFB;
+      --border: #E1E3E5;
+      --border-strong: #C9CCCF;
+      --ink: #1A1C1E;
+      --ink-secondary: #5C5F62;
+      --ink-muted: #8C9196;
+      --emerald: #008060;
+      --emerald-hover: #006E52;
+      --emerald-soft: #F1F8F5;
+      --emerald-border: #BBE5B3;
+      --danger: #D72C0D;
+      --danger-soft: #FFF4F4;
+      --danger-border: #FED3D1;
+      --warn: #8A6116;
+      --warn-soft: #FFF8EB;
+      --warn-border: #FFE2A9;
+      --info: #1F5199;
+      --info-soft: #F2F7FE;
+      --info-border: #B4D5FE;
+      --radius: 12px;
+      --radius-sm: 8px;
+      --shadow-card: 0 1px 0 rgba(22, 29, 37, 0.04), 0 1px 3px rgba(22, 29, 37, 0.03);
+      --shadow-modal: 0 20px 40px rgba(0, 0, 0, 0.14);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      font-size: 14px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    button, input, select, textarea {
+      font-family: inherit;
+      font-size: inherit;
+    }
+
+    .hidden { display: none !important; }
+    .tabular { font-variant-numeric: tabular-nums; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+
+    /* App Shell */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      height: 58px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 24px;
+      gap: 16px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .brand-mark {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      background: var(--emerald);
+      color: #FFFFFF;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .brand-name {
+      font-weight: 600;
+      font-size: 15px;
+      letter-spacing: -0.015em;
+      color: var(--ink);
+    }
+
+    .mode-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.01em;
+    }
+    .mode-pill.demo {
+      background: var(--warn-soft);
+      color: var(--warn);
+      border: 1px solid var(--warn-border);
+    }
+    .mode-pill.live {
+      background: var(--emerald-soft);
+      color: var(--emerald);
+      border: 1px solid var(--emerald-border);
+    }
+    .mode-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+
+    .topbar-nav {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .nav-tab {
+      border: none;
+      background: transparent;
+      color: var(--ink-secondary);
+      padding: 7px 12px;
+      border-radius: var(--radius-sm);
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 0.14s, color 0.14s;
+    }
+    .nav-tab:hover { background: var(--bg); color: var(--ink); }
+    .nav-tab.active {
+      background: var(--bg);
+      color: var(--ink);
+      font-weight: 600;
+    }
+    .nav-tab.subtle {
+      color: var(--ink-muted);
+      font-weight: 500;
+    }
+
+    .topbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    /* Buttons */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 7px 13px;
+      border-radius: var(--radius-sm);
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      border: 1px solid transparent;
+      transition: background 0.14s, border-color 0.14s, opacity 0.14s;
+      white-space: nowrap;
+    }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .btn-primary {
+      background: var(--emerald);
+      color: #FFFFFF;
+    }
+    .btn-primary:hover:not(:disabled) { background: var(--emerald-hover); }
+    .btn-secondary {
+      background: var(--surface);
+      color: var(--ink);
+      border-color: var(--border-strong);
+      box-shadow: 0 1px 0 rgba(0, 0, 0, 0.03);
+    }
+    .btn-secondary:hover:not(:disabled) { background: var(--surface-subdued); }
+    .btn-ghost {
+      background: transparent;
+      color: var(--ink-secondary);
+      padding: 6px 10px;
+    }
+    .btn-ghost:hover:not(:disabled) { background: var(--bg); color: var(--ink); }
+    .btn-sm { padding: 5px 10px; font-size: 12px; }
+
+    /* Container */
+    .container {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 24px 20px 56px;
+    }
+
+    /* Banners */
+    .banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 11px 16px;
+      border-radius: 10px;
+      margin-bottom: 20px;
+      font-size: 13px;
+      flex-wrap: wrap;
+    }
+    .banner-demo {
+      background: var(--warn-soft);
+      border: 1px solid var(--warn-border);
+      color: #5C3D08;
+    }
+    .banner-error {
+      background: var(--danger-soft);
+      border: 1px solid var(--danger-border);
+      color: #7A1C08;
+    }
+    .banner-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+    .banner-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    /* Page Header */
+    .page-head {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 20px;
+      flex-wrap: wrap;
+    }
+    .page-title {
+      margin: 0;
+      font-size: 22px;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+      color: var(--ink);
+    }
+    .page-sub {
+      margin: 4px 0 0;
+      font-size: 13px;
+      color: var(--ink-secondary);
+    }
+
+    /* Cards & Grids */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow-card);
+    }
+    .card-header {
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .card-title {
+      margin: 0;
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--ink);
+    }
+    .card-sub {
+      margin: 2px 0 0;
+      font-size: 12px;
+      color: var(--ink-secondary);
+    }
+    .card-body { padding: 18px 20px; }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 14px;
+      margin-bottom: 20px;
+    }
+    .kpi-card { padding: 16px 18px; }
+    .kpi-label { font-size: 12px; font-weight: 500; color: var(--ink-secondary); }
+    .kpi-value {
+      font-size: 26px;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+      margin-top: 4px;
+      color: var(--ink);
+    }
+    .kpi-meta { font-size: 12px; color: var(--ink-muted); margin-top: 4px; }
+
+    .two-col {
+      display: grid;
+      grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+      gap: 16px;
+      margin-bottom: 20px;
+    }
+
+    /* Badges */
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .badge-success { background: var(--emerald-soft); color: var(--emerald); border: 1px solid var(--emerald-border); }
+    .badge-danger { background: var(--danger-soft); color: var(--danger); border: 1px solid var(--danger-border); }
+    .badge-warn { background: var(--warn-soft); color: var(--warn); border: 1px solid var(--warn-border); }
+    .badge-info { background: var(--info-soft); color: var(--info); border: 1px solid var(--info-border); }
+    .badge-neutral { background: var(--bg); color: var(--ink-secondary); border: 1px solid var(--border); }
+
+    /* Signals List */
+    .signal-list { display: flex; flex-direction: column; }
+    .signal-row {
+      padding: 14px 20px;
+      border-bottom: 1px solid #F0F1F2;
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 14px;
+    }
+    .signal-row:last-child { border-bottom: none; }
+    .signal-row:hover { background: var(--surface-subdued); }
+    .signal-head {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 4px;
+    }
+    .signal-product { font-weight: 600; font-size: 13px; color: var(--ink); }
+    .signal-shop { font-size: 12px; color: var(--ink-muted); }
+    .signal-text { margin: 0; font-size: 13px; color: var(--ink-secondary); }
+    .signal-time { font-size: 11px; color: var(--ink-muted); white-space: nowrap; padding-top: 2px; }
+
+    /* Segmented Filter */
+    .segmented {
+      display: inline-flex;
+      background: var(--bg);
+      padding: 3px;
+      border-radius: 8px;
+      gap: 2px;
+    }
+    .seg-btn {
+      border: none;
+      background: transparent;
+      color: var(--ink-secondary);
+      padding: 4px 10px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    .seg-btn.active {
+      background: var(--surface);
+      color: var(--ink);
+      font-weight: 600;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+    }
+
+    /* Trend Chart Box */
+    .trend-wrap { display: flex; flex-direction: column; gap: 14px; }
+    .trend-header-row {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .trend-price { font-size: 24px; font-weight: 600; letter-spacing: -0.02em; }
+    .trend-chart-box {
+      width: 100%;
+      height: 170px;
+      background: var(--surface-subdued);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .trend-note {
+      padding: 12px 14px;
+      background: var(--surface-subdued);
+      border: 1px dashed var(--border-strong);
+      border-radius: 10px;
+      font-size: 12px;
+      color: var(--ink-secondary);
+      line-height: 1.5;
+    }
+
+    /* Tables */
+    .table-wrap { width: 100%; overflow-x: auto; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      text-align: left;
+      font-size: 13px;
+    }
+    th {
+      padding: 10px 18px;
+      background: var(--surface-subdued);
+      border-bottom: 1px solid var(--border);
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--ink-secondary);
+      white-space: nowrap;
+    }
+    td {
+      padding: 13px 18px;
+      border-bottom: 1px solid #F0F1F2;
+      vertical-align: middle;
+    }
+    tr:last-child td { border-bottom: none; }
+    tbody tr:hover td { background: var(--surface-subdued); }
+    .text-right { text-align: right; }
+
+    /* Inputs */
+    .input, .select, .textarea {
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      background: var(--surface);
+      color: var(--ink);
+      padding: 7px 11px;
+      font-size: 13px;
+      outline: none;
+      transition: border-color 0.14s, box-shadow 0.14s;
+    }
+    .input:focus, .select:focus, .textarea:focus {
+      border-color: var(--emerald);
+      box-shadow: 0 0 0 2px rgba(0, 128, 96, 0.15);
+    }
+    .field { display: flex; flex-direction: column; gap: 5px; margin-bottom: 12px; }
+    .field label { font-size: 12px; font-weight: 500; color: var(--ink); }
+
+    /* Empty & Loading States */
+    .empty-state {
+      text-align: center;
+      padding: 48px 24px;
+      max-width: 440px;
+      margin: 0 auto;
+    }
+    .empty-icon {
+      width: 44px;
+      height: 44px;
+      border-radius: 12px;
+      background: var(--bg);
+      color: var(--ink-secondary);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 14px;
+    }
+    .empty-title { margin: 0 0 6px; font-size: 16px; font-weight: 600; }
+    .empty-desc { margin: 0 0 18px; font-size: 13px; color: var(--ink-secondary); }
+
+    .skeleton {
+      background: linear-gradient(90deg, #ECEEF0 25%, #F6F7F8 50%, #ECEEF0 75%);
+      background-size: 200% 100%;
+      animation: shimmer 1.3s infinite;
+      border-radius: 6px;
+    }
+    @keyframes shimmer {
+      0% { background-position: 200% 0; }
+      100% { background-position: -200% 0; }
+    }
+    .spinner {
+      width: 14px;
+      height: 14px;
+      border: 2px solid rgba(255, 255, 255, 0.35);
+      border-top-color: #FFFFFF;
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+      display: inline-block;
+    }
+    .spinner-dark {
+      border-color: rgba(0, 0, 0, 0.15);
+      border-top-color: var(--ink);
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* Variant Drawer Row */
+    .variant-pills { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+    .v-pill {
+      font-size: 11px;
+      padding: 2px 8px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--surface-subdued);
+      color: var(--ink-secondary);
+    }
+    .v-pill.oos {
+      background: var(--danger-soft);
+      border-color: var(--danger-border);
+      color: var(--danger);
+      text-decoration: line-through;
+    }
+
+    /* Developer / Lab Grid */
+    .lab-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+      margin-bottom: 16px;
+    }
+    .code-box {
+      margin: 0;
+      padding: 14px;
+      border-radius: 10px;
+      background: #1A1C1E;
+      color: #E3E5E8;
+      font-size: 12px;
+      overflow-x: auto;
+      line-height: 1.55;
+    }
+
+    /* Modals & Toast */
+    .modal-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      background: rgba(17, 24, 39, 0.45);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .modal-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      box-shadow: var(--shadow-modal);
+      width: 100%;
+      max-width: 440px;
+      overflow: hidden;
+    }
+    .modal-head {
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .modal-body { padding: 18px 20px; }
+    .modal-foot {
+      padding: 14px 20px;
+      border-top: 1px solid var(--border);
+      background: var(--surface-subdued);
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      z-index: 60;
+      background: #1A1C1E;
+      color: #FFFFFF;
+      padding: 10px 14px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 500;
+      box-shadow: 0 10px 24px rgba(0, 0, 0, 0.22);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    @media (max-width: 860px) {
+      .topbar { padding: 0 14px; }
+      .kpi-grid { grid-template-columns: 1fr; }
+      .two-col { grid-template-columns: 1fr; }
+      .lab-grid { grid-template-columns: 1fr; }
+      .topbar-nav { display: none; }
+      .mobile-nav { display: flex !important; }
+    }
+
+    .mobile-nav {
+      display: none;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 8px 14px;
+      gap: 6px;
+      overflow-x: auto;
+    }
+  </style>
+</head>
+<body>
+  <!-- Top Bar -->
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 2v4"/><path d="M12 18v4"/><path d="M4.93 4.93l2.83 2.83"/><path d="M16.24 16.24l2.83 2.83"/><path d="M2 12h4"/><path d="M18 12h4"/><circle cx="12" cy="12" r="3"/>
+        </svg>
+      </span>
+      <span class="brand-name">ShelfSnoop</span>
+      <span id="modePill" class="mode-pill demo"><span class="mode-dot"></span><span id="modePillText">Demo Data</span></span>
+    </div>
+
+    <nav class="topbar-nav" aria-label="Primary">
+      <button data-tab="dashboard" class="nav-tab active">Dashboard</button>
+      <button data-tab="catalog" class="nav-tab">Catalog &amp; History</button>
+      <button data-tab="system" class="nav-tab subtle">Developer &amp; System</button>
+    </nav>
+
+    <div class="topbar-actions">
+      <button id="openAddBtn" class="btn btn-secondary">+ Add Competitor</button>
+      <button id="runAllBtn" class="btn btn-primary">
+        <span id="runAllSpinner" class="spinner hidden"></span>
+        <span id="runAllLabel">Run Analysis</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Mobile Sub-nav -->
+  <div class="mobile-nav">
+    <button data-tab="dashboard" class="nav-tab active">Dashboard</button>
+    <button data-tab="catalog" class="nav-tab">Catalog &amp; History</button>
+    <button data-tab="system" class="nav-tab subtle">Developer &amp; System</button>
+  </div>
+
+  <main class="container">
+    <!-- Data Source Banner (Clear separation of Demo vs Live) -->
+    <div id="demoBanner" class="banner banner-demo">
+      <div class="banner-left">
+        <strong>Preview Mode (Sample Data):</strong>
+        <span>Showing grounded Shopify sample data. Run <code class="mono">python3 api_server.py</code> locally to wire live FastAPI results.</span>
+      </div>
+      <div class="banner-actions">
+        <button id="toggleStateEmpty" class="btn btn-secondary btn-sm">Test Empty</button>
+        <button id="toggleStateSingle" class="btn btn-secondary btn-sm">Test 1-Run</button>
+        <button id="toggleStateTrend" class="btn btn-secondary btn-sm">Test Multi-Run</button>
+        <button id="toggleStateError" class="btn btn-secondary btn-sm">Test Error</button>
+      </div>
+    </div>
+
+    <!-- Error Banner -->
+    <div id="errorBanner" class="banner banner-error hidden" role="alert">
+      <div class="banner-left">
+        <strong>Analysis error:</strong>
+        <span id="errorBannerMsg">Could not reach the competitor endpoint.</span>
+      </div>
+      <div class="banner-actions">
+        <button id="retryErrorBtn" class="btn btn-secondary btn-sm">Retry</button>
+        <button id="dismissErrorBtn" class="btn btn-ghost btn-sm">Dismiss</button>
+      </div>
+    </div>
+
+    <!-- Loading Skeleton -->
+    <div id="loadingView" class="hidden">
+      <div class="kpi-grid">
+        <div class="card kpi-card"><div class="skeleton" style="height:14px;width:45%"></div><div class="skeleton" style="height:28px;width:30%;margin-top:10px"></div></div>
+        <div class="card kpi-card"><div class="skeleton" style="height:14px;width:55%"></div><div class="skeleton" style="height:28px;width:30%;margin-top:10px"></div></div>
+        <div class="card kpi-card"><div class="skeleton" style="height:14px;width:50%"></div><div class="skeleton" style="height:28px;width:30%;margin-top:10px"></div></div>
+      </div>
+      <div class="card card-body">
+        <div class="skeleton" style="height:16px;width:30%;margin-bottom:14px"></div>
+        <div class="skeleton" style="height:44px;width:100%;margin-bottom:10px"></div>
+        <div class="skeleton" style="height:44px;width:100%"></div>
+      </div>
+    </div>
+
+    <!-- TAB 1: MAIN FOUNDER DASHBOARD -->
+    <section id="tab-dashboard">
+      <!-- Empty State -->
+      <div id="emptyDashboardCard" class="card hidden">
+        <div class="empty-state">
+          <div class="empty-icon">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/>
+            </svg>
+          </div>
+          <h2 class="empty-title">Track your first Shopify competitor</h2>
+          <p class="empty-desc">Add a competitor storefront URL, run an analysis, and ShelfSnoop will surface price drops, active promotions, and variant-level stockouts automatically.</p>
+          <div style="display:flex;justify-content:center;gap:8px;flex-wrap:wrap">
+            <button id="emptyAddBtn" class="btn btn-primary">+ Add Competitor</button>
+            <button id="emptyLoadDemoBtn" class="btn btn-secondary">Load Sample Data</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Populated Dashboard -->
+      <div id="populatedDashboard">
+        <div class="page-head">
+          <div>
+            <h1 class="page-title">What changed</h1>
+            <p class="page-sub">Pricing moves, active promotions, and variant stockouts across your tracked competitors.</p>
+          </div>
+          <div id="lastRunLabel" class="page-sub tabular"></div>
+        </div>
+
+        <!-- 3 Minimal KPIs -->
+        <div class="kpi-grid">
+          <div class="card kpi-card">
+            <div class="kpi-label">Competitors tracked</div>
+            <div id="kpiStores" class="kpi-value tabular">0</div>
+            <div id="kpiStoresMeta" class="kpi-meta">0 SKUs monitored</div>
+          </div>
+          <div class="card kpi-card">
+            <div class="kpi-label">Price &amp; promo alerts</div>
+            <div id="kpiPricing" class="kpi-value tabular">0</div>
+            <div id="kpiPricingMeta" class="kpi-meta">Drops, increases &amp; discounts</div>
+          </div>
+          <div class="card kpi-card">
+            <div class="kpi-label">Stockouts &amp; restocks</div>
+            <div id="kpiStock" class="kpi-value tabular">0</div>
+            <div id="kpiStockMeta" class="kpi-meta">Variant-level availability changes</div>
+          </div>
+        </div>
+
+        <!-- Main Two-Column Executive View -->
+        <div class="two-col">
+          <!-- Left: Latest Changes Feed -->
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Latest changes</h2>
+                <p class="card-sub">Highest-impact pricing and stock signals first</p>
+              </div>
+              <div class="segmented" id="changeFilterGroup">
+                <button data-cat="ALL" class="seg-btn active">All</button>
+                <button data-cat="PRICING" class="seg-btn">Pricing &amp; Promos</button>
+                <button data-cat="STOCK" class="seg-btn">Stock</button>
+              </div>
+            </div>
+            <div id="changesFeed" class="signal-list"></div>
+          </div>
+
+          <!-- Right: Price Trend / Latest Snapshot -->
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Pricing trend</h2>
+                <p class="card-sub">Historical price path per SKU</p>
+              </div>
+              <select id="trendSkuSelect" class="select" style="max-width:200px"></select>
+            </div>
+            <div id="trendContainer" class="card-body"></div>
+          </div>
+        </div>
+
+        <!-- Competitors Watchlist -->
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Tracked competitors</h2>
+              <p class="card-sub">Run a fresh analysis on any storefront to detect new changes</p>
+            </div>
+            <button id="drillCatalogBtn" class="btn btn-ghost btn-sm">Open full catalog &rarr;</button>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Competitor</th>
+                  <th>Products</th>
+                  <th>Latest Activity</th>
+                  <th class="text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody id="watchlistBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: CATALOG & HISTORY DRILL-DOWN -->
+    <section id="tab-catalog" class="hidden">
+      <div class="page-head">
+        <div>
+          <h1 class="page-title">Catalog &amp; history</h1>
+          <p class="page-sub">Inspect every tracked product, variant availability, and historical price snapshots.</p>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <input id="catalogSearch" class="input" type="text" placeholder="Search product or handle..." />
+          <select id="catalogShopFilter" class="select"></select>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Product &amp; Variants</th>
+                <th>Competitor</th>
+                <th class="text-right">Price</th>
+                <th>Availability</th>
+                <th class="text-right">Snapshots</th>
+              </tr>
+            </thead>
+            <tbody id="catalogBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: DEVELOPER & SYSTEM (Out of the main founder dashboard) -->
+    <section id="tab-system" class="hidden">
+      <div class="page-head">
+        <div>
+          <h1 class="page-title">Developer &amp; system</h1>
+          <p class="page-sub">Recipe health, self-healing verification lab, and Claude Code MCP wiring.</p>
+        </div>
+      </div>
+
+      <!-- Recipe Health -->
+      <div class="card" style="margin-bottom:16px">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">Recipe health &amp; extraction tiers</h2>
+            <p class="card-sub">Layout-proof API recipes with canary-gated version history</p>
+          </div>
+          <button id="openImportBtn" class="btn btn-secondary btn-sm">Import CLI JSON</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Shop ID</th>
+                <th>Active Tier</th>
+                <th>Endpoint</th>
+                <th>Version</th>
+                <th>Self-Heals</th>
+              </tr>
+            </thead>
+            <tbody id="recipeHealthBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Self-Healing Lab -->
+      <div class="card" style="margin-bottom:16px">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">Self-Healing Lab (Simulator)</h2>
+            <p class="card-sub">Verify how the 5-layer waterfall responds to theme redesigns, schema drift, and corrupt 200 OK payloads</p>
+          </div>
+          <button id="resetLabBtn" class="btn btn-ghost btn-sm">Reset Log</button>
+        </div>
+        <div class="card-body">
+          <div class="lab-grid">
+            <button data-sim="layout" class="btn btn-secondary" style="justify-content:flex-start;padding:12px 14px">1. Simulate HTML/CSS Theme Redesign &rarr; Zero breakage</button>
+            <button data-sim="schema" class="btn btn-secondary" style="justify-content:flex-start;padding:12px 14px">2. Simulate JSON Key Mutation &rarr; Zero-LLM Remap</button>
+            <button data-sim="404" class="btn btn-secondary" style="justify-content:flex-start;padding:12px 14px">3. Simulate Endpoint 404 &rarr; JSON-LD Fallback</button>
+            <button data-sim="corrupt" class="btn btn-secondary" style="justify-content:flex-start;padding:12px 14px">4. Simulate Price=0 Corruption &rarr; Guardrail Block</button>
+          </div>
+          <pre id="labLog" class="code-box mono"></pre>
+        </div>
+      </div>
+
+      <!-- FastAPI + MCP Setup -->
+      <div class="lab-grid">
+        <div class="card card-body">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+            <h3 class="card-title">Run Local FastAPI Backend</h3>
+            <button data-copy="cmdApi" class="btn btn-secondary btn-sm copy-btn">Copy</button>
+          </div>
+          <pre id="cmdApi" class="code-box mono">pip install -r requirements.txt
+python3 api_server.py
+# Open http://127.0.0.1:8000</pre>
+        </div>
+        <div class="card card-body">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+            <h3 class="card-title">Connect Claude Code (MCP)</h3>
+            <button data-copy="cmdMcp" class="btn btn-secondary btn-sm copy-btn">Copy</button>
+          </div>
+          <pre id="cmdMcp" class="code-box mono">claude mcp add shopify-intel -- \
+  python3 /path/to/shopify_competitor_intel/mcp_server.py</pre>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Add Competitor Modal -->
+  <div id="addModal" class="modal-overlay hidden">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2 class="card-title">Add Shopify competitor</h2>
+        <button id="closeAddModal" class="btn btn-ghost btn-sm" aria-label="Close">&times;</button>
+      </div>
+      <form id="addStoreForm">
+        <div class="modal-body">
+          <div class="field">
+            <label for="inputStoreName">Brand name</label>
+            <input id="inputStoreName" class="input" type="text" required placeholder="e.g. Gym+Coffee" />
+          </div>
+          <div class="field">
+            <label for="inputStoreUrl">Storefront URL</label>
+            <input id="inputStoreUrl" class="input" type="url" required placeholder="https://gympluscoffee.com" />
+          </div>
+          <div class="field" style="margin-bottom:0">
+            <label for="inputCurrency">Primary currency</label>
+            <select id="inputCurrency" class="select">
+              <option value="GBP">GBP (£)</option>
+              <option value="EUR">EUR (€)</option>
+              <option value="USD">USD ($)</option>
+              <option value="INR">INR (₹)</option>
+            </select>
+          </div>
+        </div>
+        <div class="modal-foot">
+          <button type="button" id="cancelAddModal" class="btn btn-secondary">Cancel</button>
+          <button type="submit" id="submitAddStore" class="btn btn-primary">Add &amp; Learn Store</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Import CLI JSON Modal -->
+  <div id="importModal" class="modal-overlay hidden">
+    <div class="modal-card" style="max-width:520px">
+      <div class="modal-head">
+        <h2 class="card-title">Import CLI JSON snapshot</h2>
+        <button id="closeImportModal" class="btn btn-ghost btn-sm" aria-label="Close">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p class="card-sub" style="margin-bottom:10px">Paste JSON from <code class="mono">python3 cli.py demo</code> or <code class="mono">python3 cli.py track &lt;shop&gt;</code>.</p>
+        <textarea id="importText" class="textarea mono" rows="7" style="width:100%" placeholder='[{"shop_id":"gympluscoffee","name":"Gym+Coffee","ok":true,"sample":[{"handle":"...","title":"...","price":69.0,"currency":"EUR","available":true}]}]'></textarea>
+      </div>
+      <div class="modal-foot">
+        <button type="button" id="cancelImportModal" class="btn btn-secondary">Cancel</button>
+        <button type="button" id="applyImportBtn" class="btn btn-primary">Load Snapshot</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="toast hidden"><span id="toastMsg"></span></div>
+
+  <script>
+    // In Canvas preview, ENABLE_LIVE_API is false (zero network calls).
+    // In the local FastAPI bundle (frontend/index.html), ENABLE_LIVE_API is true and wired to /api/*.
+    const ENABLE_LIVE_API = true;
+
+    // Grounded sample dataset from live Shopify /products.json verification
+    function makeDemoDataset(multiRun) {
+      const stores = [
+        { shop_id: 'gympluscoffee', name: 'Gym+Coffee', base_url: 'https://gympluscoffee.com', tier: 'tier_1a_shopify_json', endpoint: '/products.json', version: 1, heal_count: 0 },
+        { shop_id: 'grind', name: 'Grind', base_url: 'https://grind.co.uk', tier: 'tier_1a_shopify_json', endpoint: '/products.json', version: 1, heal_count: 0 },
+        { shop_id: 'allbirds', name: 'Allbirds', base_url: 'https://www.allbirds.com', tier: 'tier_1a_shopify_json', endpoint: '/products.json', version: 1, heal_count: 0 }
+      ];
+      const products = [
+        {
+          shop_id: 'gympluscoffee',
+          handle: 'sierra-half-zip-sweatshirt-in-rich-taupe-aw26',
+          title: 'Sierra Half Zip Sweatshirt in Rich Taupe',
+          currency: 'EUR',
+          price: multiRun ? 62.00 : 69.00,
+          compare_at_price: 69.00,
+          discount_pct: multiRun ? 10.1 : 0.0,
+          available: true,
+          variants_in_stock: multiRun ? 3 : 4,
+          variants_total: 4,
+          variants: [
+            { title: 'S', sku: 'SHZ-S', price: multiRun ? 62.00 : 69.00, available: true },
+            { title: 'M', sku: 'SHZ-M', price: multiRun ? 62.00 : 69.00, available: !multiRun },
+            { title: 'L', sku: 'SHZ-L', price: multiRun ? 62.00 : 69.00, available: true },
+            { title: 'XL', sku: 'SHZ-XL', price: multiRun ? 62.00 : 69.00, available: true }
+          ],
+          captured_at: 'Latest run'
+        },
+        {
+          shop_id: 'grind',
+          handle: 'archive-coffee-pod-advent-calendar',
+          title: '2025 Coffee Pod Advent Calendar',
+          currency: 'GBP',
+          price: 14.98,
+          compare_at_price: 29.95,
+          discount_pct: 50.0,
+          available: true,
+          variants_in_stock: 1,
+          variants_total: 1,
+          variants: [{ title: 'Default', sku: 'GR-ADV-25', price: 14.98, available: true }],
+          captured_at: 'Latest run'
+        },
+        {
+          shop_id: 'allbirds',
+          handle: 'womens-wool-cruiser-port-port-sole',
+          title: "Women's Wool Cruiser - Port (Port Sole)",
+          currency: 'USD',
+          price: 84.00,
+          compare_at_price: null,
+          discount_pct: 0.0,
+          available: false,
+          variants_in_stock: 0,
+          variants_total: 5,
+          variants: [
+            { title: '6', sku: 'WWC-6', price: 84.00, available: false },
+            { title: '7', sku: 'WWC-7', price: 84.00, available: false },
+            { title: '8', sku: 'WWC-8', price: 84.00, available: false }
+          ],
+          captured_at: 'Latest run'
+        }
+      ];
+
+      const signals = multiRun ? [
+        {
+          shop_id: 'allbirds',
+          signal_type: 'COMPETITOR_OOS_OPPORTUNITY',
+          severity: 'HIGH',
+          product_handle: 'womens-wool-cruiser-port-port-sole',
+          product_title: "Women's Wool Cruiser - Port (Port Sole)",
+          summary: 'Competitor is out of stock across all tracked sizes (0/5 in stock). Opportunity to capture search and Meta demand.',
+          detected_at: 'Run #3'
+        },
+        {
+          shop_id: 'gympluscoffee',
+          signal_type: 'PRICE_DROP',
+          severity: 'HIGH',
+          product_handle: 'sierra-half-zip-sweatshirt-in-rich-taupe-aw26',
+          product_title: 'Sierra Half Zip Sweatshirt in Rich Taupe',
+          summary: 'Price dropped 10.1% (EUR 69.00 → EUR 62.00) while Size M went out of stock (3/4 variants remaining).',
+          detected_at: 'Run #3'
+        },
+        {
+          shop_id: 'grind',
+          signal_type: 'PROMO_ALERT',
+          severity: 'MEDIUM',
+          product_handle: 'archive-coffee-pod-advent-calendar',
+          product_title: '2025 Coffee Pod Advent Calendar',
+          summary: 'Active 50.0% discount detected (GBP 14.98 vs compare-at GBP 29.95).',
+          detected_at: 'Run #3'
+        }
+      ] : [
+        {
+          shop_id: 'grind',
+          signal_type: 'PROMO_ALERT',
+          severity: 'MEDIUM',
+          product_handle: 'archive-coffee-pod-advent-calendar',
+          product_title: '2025 Coffee Pod Advent Calendar',
+          summary: 'Baseline snapshot shows active 50.0% markdown (GBP 14.98 vs GBP 29.95). Run a second analysis to track changes over time.',
+          detected_at: 'Run #1'
+        }
+      ];
+
+      const history = [
+        {
+          shop_id: 'gympluscoffee',
+          handle: 'sierra-half-zip-sweatshirt-in-rich-taupe-aw26',
+          title: 'Sierra Half Zip Sweatshirt in Rich Taupe',
+          currency: 'EUR',
+          points: multiRun
+            ? [
+                { price: 69.00, available: true, captured_at: 'Run 1' },
+                { price: 69.00, available: true, captured_at: 'Run 2' },
+                { price: 62.00, available: true, captured_at: 'Run 3' }
+              ]
+            : [{ price: 69.00, available: true, captured_at: 'Run 1' }]
+        },
+        {
+          shop_id: 'grind',
+          handle: 'archive-coffee-pod-advent-calendar',
+          title: '2025 Coffee Pod Advent Calendar',
+          currency: 'GBP',
+          points: multiRun
+            ? [
+                { price: 29.95, available: true, captured_at: 'Run 1' },
+                { price: 19.95, available: true, captured_at: 'Run 2' },
+                { price: 14.98, available: true, captured_at: 'Run 3' }
+              ]
+            : [{ price: 14.98, available: true, captured_at: 'Run 1' }]
+        },
+        {
+          shop_id: 'allbirds',
+          handle: 'womens-wool-cruiser-port-port-sole',
+          title: "Women's Wool Cruiser - Port (Port Sole)",
+          currency: 'USD',
+          points: [{ price: 84.00, available: false, captured_at: 'Run 1' }]
+        }
+      ];
+
+      return { stores, products, signals, history };
+    }
+
+    const appState = {
+      mode: ENABLE_LIVE_API ? 'live' : 'demo',
+      tab: 'dashboard',
+      changeCategory: 'ALL',
+      loading: false,
+      runningAnalysis: false,
+      error: null,
+      stores: [],
+      products: [],
+      signals: [],
+      history: [],
+      selectedTrendKey: '',
+      labLogs: ['[ready] Zero-LLM deterministic healer armed. Trigger a scenario above to test guardrails.']
+    };
+
+    function esc(s) {
+      return String(s ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      document.getElementById('toastMsg').textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(window._t);
+      window._t = setTimeout(() => el.classList.add('hidden'), 2600);
+    }
+
+    function loadDemo(multiRun) {
+      const data = makeDemoDataset(multiRun);
+      appState.mode = 'demo';
+      appState.error = null;
+      appState.stores = data.stores;
+      appState.products = data.products;
+      appState.signals = data.signals;
+      appState.history = data.history;
+      appState.selectedTrendKey = data.history.length ? `${data.history[0].shop_id}::${data.history[0].handle}` : '';
+      render();
+    }
+
+    function loadEmpty() {
+      appState.error = null;
+      appState.stores = [];
+      appState.products = [];
+      appState.signals = [];
+      appState.history = [];
+      appState.selectedTrendKey = '';
+      render();
+    }
+
+    async function fetchLiveOverview() {
+      if (!ENABLE_LIVE_API) return;
+      appState.loading = true;
+      appState.error = null;
+      render();
+      try {
+        const res = await fetch('/api/overview');
+        if (!res.ok) throw new Error(`Backend returned HTTP ${res.status}`);
+        const data = await res.json();
+        appState.mode = 'live';
+        appState.stores = data.stores || [];
+        appState.products = data.products || [];
+        appState.signals = data.signals || [];
+        appState.history = data.history || [];
+        if (appState.history.length && !appState.selectedTrendKey) {
+          appState.selectedTrendKey = `${appState.history[0].shop_id}::${appState.history[0].handle}`;
+        }
+      } catch (err) {
+        appState.error = err.message || 'Failed to load data from FastAPI backend.';
+      } finally {
+        appState.loading = false;
+        render();
+      }
+    }
+
+    async function addCompetitor(name, baseUrl, currency) {
+      const shopId = name.toLowerCase().replace(/[^a-z0-9]+/g, '') || `shop${Date.now()}`;
+      if (ENABLE_LIVE_API && appState.mode === 'live') {
+        appState.runningAnalysis = true;
+        appState.error = null;
+        render();
+        try {
+          const r1 = await fetch('/api/learn', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ shop_id: shopId, base_url: baseUrl, name, currency_hint: currency, limit: 12 })
+          });
+          if (!r1.ok) {
+            const errBody = await r1.json().catch(() => ({}));
+            throw new Error(errBody.detail || `Learn failed (HTTP ${r1.status})`);
+          }
+          const r2 = await fetch(`/api/track/${encodeURIComponent(shopId)}`, { method: 'POST' });
+          if (!r2.ok) throw new Error(`Initial analysis failed (HTTP ${r2.status})`);
+          showToast(`Added and analyzed ${name}`);
+          await fetchLiveOverview();
+        } catch (err) {
+          appState.error = err.message;
+        } finally {
+          appState.runningAnalysis = false;
+          render();
+        }
+        return;
+      }
+
+      // Demo mode simulation
+      appState.stores.unshift({
+        shop_id: shopId,
+        name,
+        base_url: baseUrl,
+        tier: 'tier_1a_shopify_json',
+        endpoint: '/products.json',
+        version: 1,
+        heal_count: 0
+      });
+      const sampleHandle = `${shopId}-core-sku`;
+      appState.products.unshift({
+        shop_id: shopId,
+        handle: sampleHandle,
+        title: `${name} Flagship Product`,
+        currency,
+        price: 58.00,
+        compare_at_price: null,
+        discount_pct: 0,
+        available: true,
+        variants_in_stock: 3,
+        variants_total: 3,
+        variants: [
+          { title: 'S', sku: `${shopId.toUpperCase()}-S`, price: 58.00, available: true },
+          { title: 'M', sku: `${shopId.toUpperCase()}-M`, price: 58.00, available: true },
+          { title: 'L', sku: `${shopId.toUpperCase()}-L`, price: 58.00, available: true }
+        ],
+        captured_at: 'Just added'
+      });
+      appState.history.unshift({
+        shop_id: shopId,
+        handle: sampleHandle,
+        title: `${name} Flagship Product`,
+        currency,
+        points: [{ price: 58.00, available: true, captured_at: 'Run 1' }]
+      });
+      appState.selectedTrendKey = `${shopId}::${sampleHandle}`;
+      showToast(`Added ${name} (1 snapshot recorded)`);
+      render();
+    }
+
+    async function runAnalysis(shopId) {
+      if (!appState.stores.length) {
+        showToast('Add a competitor store first');
+        return;
+      }
+      appState.runningAnalysis = true;
+      appState.error = null;
+      render();
+
+      if (ENABLE_LIVE_API && appState.mode === 'live') {
+        try {
+          const url = shopId ? `/api/track/${encodeURIComponent(shopId)}` : '/api/track-all';
+          const res = await fetch(url, { method: 'POST' });
+          if (!res.ok) {
+            const errBody = await res.json().catch(() => ({}));
+            throw new Error(errBody.detail || `Analysis failed (HTTP ${res.status})`);
+          }
+          showToast(shopId ? `Analysis complete for ${shopId}` : 'All competitors analyzed');
+          await fetchLiveOverview();
+        } catch (err) {
+          appState.error = err.message;
+        } finally {
+          appState.runningAnalysis = false;
+          render();
+        }
+        return;
+      }
+
+      // Demo mode: append a new realistic snapshot point so trend charts visibly update
+      setTimeout(() => {
+        const targets = shopId ? appState.products.filter(p => p.shop_id === shopId) : appState.products;
+        targets.forEach((p, i) => {
+          const series = appState.history.find(h => h.shop_id === p.shop_id && h.handle === p.handle);
+          const nextRunNum = series ? series.points.length + 1 : 2;
+          const newPrice = i === 0 ? Math.max(10, Number((p.price - 3).toFixed(2))) : p.price;
+          if (newPrice < p.price) {
+            appState.signals.unshift({
+              shop_id: p.shop_id,
+              signal_type: 'PRICE_DROP',
+              severity: 'HIGH',
+              product_handle: p.handle,
+              product_title: p.title,
+              summary: `New run detected price move: ${p.currency} ${p.price.toFixed(2)} → ${p.currency} ${newPrice.toFixed(2)}.`,
+              detected_at: `Run #${nextRunNum}`
+            });
+            p.price = newPrice;
+          }
+          if (series) {
+            series.points.push({ price: p.price, available: p.available, captured_at: `Run ${nextRunNum}` });
+          }
+        });
+        appState.runningAnalysis = false;
+        showToast(shopId ? `Analysis finished for ${shopId}` : 'Analysis finished — dashboard updated');
+        render();
+      }, 450);
+    }
+
+    function renderTrendSvg(series) {
+      const pts = series.points || [];
+      if (pts.length < 2) {
+        const latest = pts[0];
+        return `
+          <div class="trend-wrap">
+            <div class="trend-header-row">
+              <div>
+                <div class="card-sub">${esc(series.title)}</div>
+                <div class="trend-price tabular">${latest ? `${esc(series.currency)} ${Number(latest.price).toFixed(2)}` : '—'}</div>
+              </div>
+              <span class="badge ${latest && latest.available ? 'badge-success' : 'badge-danger'}">
+                ${latest && latest.available ? 'In stock' : 'Out of stock'}
+              </span>
+            </div>
+            <div class="trend-note">
+              <strong>Not enough history for a trend chart yet.</strong><br/>
+              Only ${pts.length} snapshot recorded for this SKU. Click <strong>Run Analysis</strong> again later to plot pricing movement over time.
+            </div>
+          </div>
+        `;
+      }
+
+      const prices = pts.map(p => Number(p.price));
+      const minP = Math.min(...prices);
+      const maxP = Math.max(...prices);
+      const pad = (maxP - minP) < 1 ? 5 : (maxP - minP) * 0.2;
+      const yMin = Math.max(0, minP - pad);
+      const yMax = maxP + pad;
+      const W = 380, H = 136, PL = 18, PR = 18, PT = 14, PB = 22;
+
+      const coords = pts.map((p, idx) => {
+        const x = PL + (idx / (pts.length - 1)) * (W - PL - PR);
+        const y = PT + (1 - (Number(p.price) - yMin) / (yMax - yMin || 1)) * (H - PT - PB);
+        return { x: x.toFixed(1), y: y.toFixed(1), p };
+      });
+      const poly = coords.map(c => `${c.x},${c.y}`).join(' ');
+      const first = prices[0], last = prices[prices.length - 1];
+      const delta = last - first;
+      const deltaPct = first > 0 ? ((delta / first) * 100).toFixed(1) : '0.0';
+      const deltaBadge = delta < -0.01
+        ? `<span class="badge badge-danger">${deltaPct}% (${esc(series.currency)} ${delta.toFixed(2)})</span>`
+        : delta > 0.01
+          ? `<span class="badge badge-success">+${deltaPct}% (+${esc(series.currency)} ${delta.toFixed(2)})</span>`
+          : `<span class="badge badge-neutral">Flat (0.0%)</span>`;
+
+      return `
+        <div class="trend-wrap">
+          <div class="trend-header-row">
+            <div>
+              <div class="card-sub">${esc(series.title)}</div>
+              <div class="trend-price tabular">${esc(series.currency)} ${last.toFixed(2)}</div>
+            </div>
+            ${deltaBadge}
+          </div>
+          <div class="trend-chart-box">
+            <svg viewBox="0 0 ${W} ${H}" width="100%" height="100%" role="img" aria-label="Price trend chart">
+              <line x1="${PL}" y1="${H - PB}" x2="${W - PR}" y2="${H - PB}" stroke="#E1E3E5" stroke-width="1"/>
+              <polyline fill="none" stroke="#008060" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" points="${poly}" />
+              ${coords.map(c => `
+                <circle cx="${c.x}" cy="${c.y}" r="4" fill="#FFFFFF" stroke="#008060" stroke-width="2.2"></circle>
+                <text x="${c.x}" y="${H - 6}" text-anchor="middle" font-size="10" fill="#616161">${esc(String(c.p.captured_at).slice(0, 10))}</text>
+              `).join('')}
+            </svg>
+          </div>
+          <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--ink-muted)" class="tabular">
+            <span>Low: ${esc(series.currency)} ${minP.toFixed(2)}</span>
+            <span>${pts.length} snapshots</span>
+            <span>High: ${esc(series.currency)} ${maxP.toFixed(2)}</span>
+          </div>
+        </div>
+      `;
+    }
+
+    function signalBadge(type) {
+      if (type === 'COMPETITOR_OOS_OPPORTUNITY' || type === 'VARIANT_STOCKOUT') return ['Stockout', 'badge-danger'];
+      if (type === 'PRICE_DROP') return ['Price Drop', 'badge-danger'];
+      if (type === 'PROMO_ALERT') return ['Promotion', 'badge-warn'];
+      if (type === 'PRICE_INCREASE') return ['Price Up', 'badge-success'];
+      if (type === 'RESTOCK') return ['Restock', 'badge-info'];
+      return ['New SKU', 'badge-neutral'];
+    }
+
+    function render() {
+      // Mode pill & demo banner
+      const isLive = appState.mode === 'live';
+      const pill = document.getElementById('modePill');
+      pill.className = `mode-pill ${isLive ? 'live' : 'demo'}`;
+      document.getElementById('modePillText').textContent = isLive ? 'Live Backend' : 'Demo Data';
+      document.getElementById('demoBanner').classList.toggle('hidden', isLive);
+
+      // Error banner
+      const errEl = document.getElementById('errorBanner');
+      errEl.classList.toggle('hidden', !appState.error);
+      if (appState.error) document.getElementById('errorBannerMsg').textContent = appState.error;
+
+      // Loading & running state
+      document.getElementById('loadingView').classList.toggle('hidden', !appState.loading);
+      document.getElementById('runAllSpinner').classList.toggle('hidden', !appState.runningAnalysis);
+      document.getElementById('runAllBtn').disabled = appState.runningAnalysis;
+      document.getElementById('runAllLabel').textContent = appState.runningAnalysis ? 'Analyzing...' : 'Run Analysis';
+
+      // Tabs
+      ['dashboard', 'catalog', 'system'].forEach(t => {
+        const sec = document.getElementById(`tab-${t}`);
+        sec.classList.toggle('hidden', appState.loading || appState.tab !== t);
+      });
+      document.querySelectorAll('[data-tab]').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.tab === appState.tab);
+      });
+
+      // Empty vs populated dashboard
+      const isEmpty = appState.stores.length === 0;
+      document.getElementById('emptyDashboardCard').classList.toggle('hidden', !isEmpty);
+      document.getElementById('populatedDashboard').classList.toggle('hidden', isEmpty);
+
+      if (!isEmpty) {
+        // KPIs
+        const pricingCount = appState.signals.filter(s => ['PRICE_DROP', 'PRICE_INCREASE', 'PROMO_ALERT'].includes(s.signal_type)).length;
+        const stockCount = appState.signals.filter(s => ['COMPETITOR_OOS_OPPORTUNITY', 'VARIANT_STOCKOUT', 'RESTOCK'].includes(s.signal_type)).length;
+        document.getElementById('kpiStores').textContent = appState.stores.length;
+        document.getElementById('kpiStoresMeta').textContent = `${appState.products.length} SKUs monitored`;
+        document.getElementById('kpiPricing').textContent = pricingCount;
+        document.getElementById('kpiStock').textContent = stockCount;
+        document.getElementById('lastRunLabel').textContent = `${isLive ? 'Live SQLite' : 'Sample dataset'} · ${appState.history.reduce((a, h) => a + h.points.length, 0)} snapshots`;
+
+        // Changes feed
+        const filteredSignals = appState.signals.filter(s => {
+          if (appState.changeCategory === 'PRICING') return ['PRICE_DROP', 'PRICE_INCREASE', 'PROMO_ALERT'].includes(s.signal_type);
+          if (appState.changeCategory === 'STOCK') return ['COMPETITOR_OOS_OPPORTUNITY', 'VARIANT_STOCKOUT', 'RESTOCK'].includes(s.signal_type);
+          return true;
+        });
+        const feedEl = document.getElementById('changesFeed');
+        if (!filteredSignals.length) {
+          feedEl.innerHTML = `<div class="card-body" style="color:var(--ink-secondary);font-size:13px">No changes detected in this category yet. Click <strong>Run Analysis</strong> to check for new price or stock moves.</div>`;
+        } else {
+          feedEl.innerHTML = filteredSignals.map(s => {
+            const [label, cls] = signalBadge(s.signal_type);
+            return `
+              <div class="signal-row">
+                <div style="min-width:0">
+                  <div class="signal-head">
+                    <span class="badge ${cls}">${label}</span>
+                    <span class="signal-product">${esc(s.product_title)}</span>
+                    <span class="signal-shop mono">${esc(s.shop_id)}</span>
+                  </div>
+                  <p class="signal-text">${esc(s.summary)}</p>
+                </div>
+                <span class="signal-time">${esc(String(s.detected_at).slice(0, 16))}</span>
+              </div>
+            `;
+          }).join('');
+        }
+
+        // Trend selector & chart
+        const trendSel = document.getElementById('trendSkuSelect');
+        trendSel.innerHTML = appState.history.map(h => {
+          const key = `${h.shop_id}::${h.handle}`;
+          return `<option value="${esc(key)}">${esc(h.title)}</option>`;
+        }).join('');
+        if (!appState.history.some(h => `${h.shop_id}::${h.handle}` === appState.selectedTrendKey) && appState.history.length) {
+          appState.selectedTrendKey = `${appState.history[0].shop_id}::${appState.history[0].handle}`;
+        }
+        trendSel.value = appState.selectedTrendKey;
+        const activeSeries = appState.history.find(h => `${h.shop_id}::${h.handle}` === appState.selectedTrendKey);
+        document.getElementById('trendContainer').innerHTML = activeSeries
+          ? renderTrendSvg(activeSeries)
+          : `<div class="trend-note">Run your first analysis to capture product snapshots.</div>`;
+
+        // Watchlist
+        document.getElementById('watchlistBody').innerHTML = appState.stores.map(st => {
+          const count = appState.products.filter(p => p.shop_id === st.shop_id).length;
+          const sigCount = appState.signals.filter(s => s.shop_id === st.shop_id).length;
+          return `
+            <tr>
+              <td>
+                <div style="font-weight:600">${esc(st.name || st.shop_id)}</div>
+                <div style="font-size:12px;color:var(--ink-muted)" class="mono">${esc(st.base_url)}</div>
+              </td>
+              <td class="tabular">${count} SKUs</td>
+              <td>${sigCount > 0 ? `<span class="badge badge-warn">${sigCount} change(s)</span>` : '<span class="badge badge-neutral">No changes</span>'}</td>
+              <td class="text-right">
+                <button data-run-shop="${esc(st.shop_id)}" class="btn btn-secondary btn-sm run-one-btn">Analyze</button>
+              </td>
+            </tr>
+          `;
+        }).join('');
+
+        document.querySelectorAll('.run-one-btn').forEach(btn => {
+          btn.addEventListener('click', () => runAnalysis(btn.dataset.runShop));
+        });
+      }
+
+      // Catalog tab
+      const shopFilter = document.getElementById('catalogShopFilter');
+      const curFilter = shopFilter.value || 'ALL';
+      shopFilter.innerHTML = '<option value="ALL">All competitors</option>' +
+        appState.stores.map(s => `<option value="${esc(s.shop_id)}">${esc(s.name || s.shop_id)}</option>`).join('');
+      shopFilter.value = appState.stores.some(s => s.shop_id === curFilter) ? curFilter : 'ALL';
+
+      const q = (document.getElementById('catalogSearch').value || '').trim().toLowerCase();
+      const filteredProds = appState.products.filter(p => {
+        const okShop = shopFilter.value === 'ALL' || p.shop_id === shopFilter.value;
+        const okQ = !q || p.title.toLowerCase().includes(q) || p.handle.toLowerCase().includes(q);
+        return okShop && okQ;
+      });
+      const catBody = document.getElementById('catalogBody');
+      if (!filteredProds.length) {
+        catBody.innerHTML = '<tr><td colspan="5" style="text-align:center;padding:32px;color:var(--ink-secondary)">No products found. Add a competitor and run an analysis first.</td></tr>';
+      } else {
+        catBody.innerHTML = filteredProds.map(p => {
+          const hist = appState.history.find(h => h.shop_id === p.shop_id && h.handle === p.handle);
+          const ptsCount = hist ? hist.points.length : 1;
+          const variantsHtml = (p.variants || []).slice(0, 6).map(v =>
+            `<span class="v-pill ${v.available ? '' : 'oos'}">${esc(v.title)}</span>`
+          ).join('');
+          const priceHtml = p.compare_at_price && p.compare_at_price > p.price
+            ? `<div class="tabular" style="font-weight:600">${esc(p.currency)} ${Number(p.price).toFixed(2)}</div><div class="tabular" style="font-size:11px;color:var(--ink-muted);text-decoration:line-through">${esc(p.currency)} ${Number(p.compare_at_price).toFixed(2)}</div>`
+            : `<div class="tabular" style="font-weight:600">${esc(p.currency)} ${Number(p.price).toFixed(2)}</div>`;
+          return `
+            <tr>
+              <td>
+                <div style="font-weight:600">${esc(p.title)}</div>
+                <div style="font-size:11px;color:var(--ink-muted)" class="mono">${esc(p.handle)}</div>
+                ${variantsHtml ? `<div class="variant-pills">${variantsHtml}</div>` : ''}
+              </td>
+              <td class="mono" style="font-size:12px;color:var(--ink-secondary)">${esc(p.shop_id)}</td>
+              <td class="text-right">${priceHtml}</td>
+              <td>
+                <span class="badge ${p.available ? 'badge-success' : 'badge-danger'}">
+                  ${p.available ? `${p.variants_in_stock}/${p.variants_total} in stock` : 'Out of stock'}
+                </span>
+              </td>
+              <td class="text-right tabular" style="color:var(--ink-secondary)">${ptsCount}</td>
+            </tr>
+          `;
+        }).join('');
+      }
+
+      // System / Developer tab
+      const rhBody = document.getElementById('recipeHealthBody');
+      if (!appState.stores.length) {
+        rhBody.innerHTML = '<tr><td colspan="5" style="text-align:center;padding:24px;color:var(--ink-secondary)">No recipes learned yet.</td></tr>';
+      } else {
+        rhBody.innerHTML = appState.stores.map(st => `
+          <tr>
+            <td class="mono" style="font-weight:600">${esc(st.shop_id)}</td>
+            <td><span class="badge badge-neutral">${esc(st.tier)}</span></td>
+            <td class="mono" style="font-size:12px">${esc(st.endpoint || '/products.json')}</td>
+            <td class="tabular">v${st.version || 1}</td>
+            <td class="tabular">${st.heal_count || 0}</td>
+          </tr>
+        `).join('');
+      }
+      document.getElementById('labLog').textContent = appState.labLogs.join('\n');
+    }
+
+    // Navigation & Filter Wiring
+    document.querySelectorAll('[data-tab]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        appState.tab = btn.dataset.tab;
+        render();
+      });
+    });
+
+    document.querySelectorAll('#changeFilterGroup .seg-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        appState.changeCategory = btn.dataset.cat;
+        document.querySelectorAll('#changeFilterGroup .seg-btn').forEach(b => b.classList.toggle('active', b === btn));
+        render();
+      });
+    });
+
+    document.getElementById('trendSkuSelect').addEventListener('change', (e) => {
+      appState.selectedTrendKey = e.target.value;
+      render();
+    });
+    document.getElementById('catalogSearch').addEventListener('input', render);
+    document.getElementById('catalogShopFilter').addEventListener('change', render);
+    document.getElementById('drillCatalogBtn').addEventListener('click', () => { appState.tab = 'catalog'; render(); });
+    document.getElementById('runAllBtn').addEventListener('click', () => runAnalysis(null));
+
+    // Demo state switcher buttons
+    document.getElementById('toggleStateEmpty').addEventListener('click', () => { loadEmpty(); showToast('Viewing empty state'); });
+    document.getElementById('toggleStateSingle').addEventListener('click', () => { loadDemo(false); showToast('Viewing 1-run snapshot state'); });
+    document.getElementById('toggleStateTrend').addEventListener('click', () => { loadDemo(true); showToast('Viewing multi-run trend state'); });
+    document.getElementById('toggleStateError').addEventListener('click', () => {
+      appState.error = 'Simulated HTTP 429 rate-limit from competitor storefront. Retrying with backoff or Layer 2 fallback.';
+      render();
+    });
+    document.getElementById('retryErrorBtn').addEventListener('click', () => { appState.error = null; runAnalysis(null); });
+    document.getElementById('dismissErrorBtn').addEventListener('click', () => { appState.error = null; render(); });
+    document.getElementById('emptyLoadDemoBtn').addEventListener('click', () => { loadDemo(true); showToast('Loaded clearly labeled sample data'); });
+
+    // Add Competitor Modal
+    const addModal = document.getElementById('addModal');
+    const setAddModal = (open) => addModal.classList.toggle('hidden', !open);
+    document.getElementById('openAddBtn').addEventListener('click', () => setAddModal(true));
+    document.getElementById('emptyAddBtn').addEventListener('click', () => setAddModal(true));
+    document.getElementById('closeAddModal').addEventListener('click', () => setAddModal(false));
+    document.getElementById('cancelAddModal').addEventListener('click', () => setAddModal(false));
+    document.getElementById('addStoreForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const name = document.getElementById('inputStoreName').value.trim();
+      const url = document.getElementById('inputStoreUrl').value.trim().replace(/\/+$/, '');
+      const curr = document.getElementById('inputCurrency').value;
+      setAddModal(false);
+      document.getElementById('addStoreForm').reset();
+      addCompetitor(name, url, curr);
+    });
+
+    // Import Modal
+    const importModal = document.getElementById('importModal');
+    const setImportModal = (open) => importModal.classList.toggle('hidden', !open);
+    document.getElementById('openImportBtn').addEventListener('click', () => setImportModal(true));
+    document.getElementById('closeImportModal').addEventListener('click', () => setImportModal(false));
+    document.getElementById('cancelImportModal').addEventListener('click', () => setImportModal(false));
+    document.getElementById('applyImportBtn').addEventListener('click', () => {
+      const raw = document.getElementById('importText').value.trim();
+      if (!raw) { showToast('Paste CLI JSON first'); return; }
+      try {
+        const parsed = JSON.parse(raw);
+        const list = Array.isArray(parsed) ? parsed : [parsed];
+        list.forEach(item => {
+          if (!item || !item.shop_id) return;
+          if (!appState.stores.some(s => s.shop_id === item.shop_id)) {
+            appState.stores.unshift({
+              shop_id: item.shop_id,
+              name: item.name || item.shop_id,
+              base_url: item.base_url || `https://${item.shop_id}.com`,
+              tier: item.tier || item.tier_used || 'tier_1a_shopify_json',
+              endpoint: '/products.json',
+              version: item.recipe_version || 1,
+              heal_count: 0
+            });
+          }
+          (item.sample || item.sample_products || []).forEach(p => {
+            if (!p || !p.title) return;
+            appState.products.unshift({
+              shop_id: item.shop_id,
+              handle: p.handle || p.title.toLowerCase().replace(/\W+/g, '-'),
+              title: p.title,
+              currency: p.currency || 'USD',
+              price: Number(p.price || 0),
+              compare_at_price: p.compare_at_price || null,
+              discount_pct: p.discount_pct || 0,
+              available: p.available !== false,
+              variants_in_stock: p.available === false ? 0 : 1,
+              variants_total: 1,
+              variants: [],
+              captured_at: 'Imported'
+            });
+          });
+        });
+        setImportModal(false);
+        document.getElementById('importText').value = '';
+        showToast('Imported CLI JSON snapshot');
+        render();
+      } catch (_) {
+        showToast('Invalid JSON — check formatting');
+      }
+    });
+
+    // Self-Healing Lab Simulator
+    document.querySelectorAll('[data-sim]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const ts = new Date().toTimeString().slice(0, 8);
+        const type = btn.dataset.sim;
+        const target = appState.stores[0];
+        const sid = target ? target.shop_id : 'gympluscoffee';
+        if (type === 'layout') {
+          appState.labLogs.push(`[${ts}] OK    HTML/CSS theme redesigned on ${sid}. Tier 1A bypassed DOM → 0 errors, v${target ? target.version : 1} intact.`);
+        } else if (type === 'schema') {
+          if (target) { target.version += 1; target.heal_count += 1; }
+          appState.labLogs.push(`[${ts}] HEAL  JSON keys mutated (products→catalog, price→unit_amount). Zero-LLM healer remapped → Canary PASSED → promoted v${target ? target.version : 2}.`);
+        } else if (type === '404') {
+          if (target) { target.version += 1; target.heal_count += 1; target.tier = 'tier_1b_json_ld'; target.endpoint = '/'; }
+          appState.labLogs.push(`[${ts}] HEAL  /products.json returned 404. Waterfalled to Tier 1B JSON-LD → Canary PASSED → promoted v${target ? target.version : 2}.`);
+        } else if (type === 'corrupt') {
+          appState.labLogs.push(`[${ts}] GUARD Silent HTTP 200 corruption (price=0.00) rejected by Pydantic guardrail. DB and active recipe protected.`);
+        }
+        render();
+      });
+    });
+    document.getElementById('resetLabBtn').addEventListener('click', () => {
+      appState.labLogs = ['[ready] Log cleared. Zero-LLM deterministic healer armed.'];
+      render();
+    });
+
+    // Copy buttons
+    document.querySelectorAll('.copy-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const txt = document.getElementById(btn.dataset.copy).textContent;
+        const fallback = () => {
+          const ta = document.createElement('textarea');
+          ta.value = txt;
+          document.body.appendChild(ta);
+          ta.select();
+          try { document.execCommand('copy'); showToast('Copied to clipboard'); } catch (_) {}
+          document.body.removeChild(ta);
+        };
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(txt).then(() => showToast('Copied to clipboard')).catch(fallback);
+        } else {
+          fallback();
+        }
+      });
+    });
+
+    // Boot
+    if (ENABLE_LIVE_API) {
+      fetchLiveOverview();
+    } else {
+      loadDemo(true);
+    }
+  </script>
+</body>
+</html>
