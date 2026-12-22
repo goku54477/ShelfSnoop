@@ -11,7 +11,7 @@
 
 ## Demo
 
-<!-- DEMO_VIDEO_URL -->
+https://github.com/user-attachments/assets/bfcbc8c0-2fb4-4544-968a-7ede6271b739
 
 *What the walkthrough shows (and which parts are live vs. fixture vs. simulator):*
 - **Live data (`Allbirds`, `https://www.allbirds.com`)**: Clean empty state connected to local FastAPI + fresh SQLite DB, adding Allbirds (`Run #1`, 12 SKUs via `/products.json`, trend chart gated at 1 snapshot), running `Run Analysis` again (`Run #2`, 24 snapshots, SVG pricing trend unlocked), dashboard filters, Catalog & History search/variant view, and Recipe Health (`tier_1a_shopify_json`, `v1`).
