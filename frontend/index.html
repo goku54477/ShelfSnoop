@@ -659,11 +659,15 @@
 
     <!-- Error Banner -->
     <div id="errorBanner" class="banner banner-error hidden" role="alert">
-      <div class="banner-left">
-        <strong>Analysis error:</strong>
-        <span id="errorBannerMsg">Could not reach the competitor endpoint.</span>
+      <div class="banner-left" style="flex-direction:column;align-items:flex-start;gap:2px">
+        <div>
+          <strong id="errorBannerTitle">Analysis error:</strong>
+          <span id="errorBannerMsg">Could not reach the competitor endpoint.</span>
+        </div>
+        <div id="errorBannerHint" class="hidden" style="font-size:12px;opacity:0.9"></div>
       </div>
       <div class="banner-actions">
+        <button id="tryProductUrlBtn" class="btn btn-secondary btn-sm hidden">Try product URL</button>
         <button id="retryErrorBtn" class="btn btn-secondary btn-sm">Retry</button>
         <button id="dismissErrorBtn" class="btn btn-ghost btn-sm">Dismiss</button>
       </div>
@@ -910,8 +914,9 @@ python3 api_server.py
             <input id="inputStoreName" class="input" type="text" required placeholder="e.g. Gym+Coffee" />
           </div>
           <div class="field">
-            <label for="inputStoreUrl">Storefront URL</label>
-            <input id="inputStoreUrl" class="input" type="url" required placeholder="https://gympluscoffee.com" />
+            <label for="inputStoreUrl">Storefront or product URL</label>
+            <input id="inputStoreUrl" class="input" type="url" required placeholder="https://www.allbirds.com or https://store.com/products/..." />
+            <span style="font-size:11px;color:var(--ink-muted)">Paste a store homepage or a direct <code>/products/...</code> URL if the catalog feed is disabled.</span>
           </div>
           <div class="field" style="margin-bottom:0">
             <label for="inputCurrency">Primary currency</label>
@@ -1104,6 +1109,7 @@ python3 api_server.py
       loading: false,
       runningAnalysis: false,
       error: null,
+      lastFailedAction: null,
       stores: [],
       products: [],
       signals: [],
@@ -1150,10 +1156,10 @@ python3 api_server.py
       render();
     }
 
-    async function fetchLiveOverview() {
+    async function fetchLiveOverview(preserveError = false) {
       if (!ENABLE_LIVE_API) return;
       appState.loading = true;
-      appState.error = null;
+      if (!preserveError) appState.error = null;
       render();
       try {
         const res = await fetch('/api/overview');
@@ -1175,11 +1181,58 @@ python3 api_server.py
       }
     }
 
+    function formatLearnError(errBody, httpStatus) {
+      const code = errBody.code || (httpStatus === 403 ? 'blocked' : httpStatus === 429 ? 'rate_limited' : 'error');
+      const titles = {
+        blocked: 'Store blocked ShelfSnoop:',
+        rate_limited: 'Rate-limited by store:',
+        missing_product_data: 'No public product data found:',
+        network_error: 'Could not reach store:',
+      };
+      return {
+        code,
+        title: titles[code] || 'Could not add store:',
+        message: errBody.detail || `Learn failed (HTTP ${httpStatus}).`,
+        suggestion: errBody.suggestion || '',
+      };
+    }
+
+    function formatTrackRunError(run) {
+      const firstErr = (run.errors && run.errors[0]) || (run.anomalies && run.anomalies[0]) || 'Scan did not return valid products.';
+      const status = run.status || 'error';
+      if (status === 'blocked') {
+        const isRate = /429|503|rate-limit/i.test(firstErr);
+        return {
+          code: isRate ? 'rate_limited' : 'blocked',
+          title: isRate ? 'Rate-limited by store:' : 'Store blocked ShelfSnoop:',
+          message: firstErr,
+          suggestion: isRate
+            ? 'Previous snapshot kept intact. Wait a minute and retry.'
+            : 'Previous snapshot kept intact. ShelfSnoop does not bypass access blocks.',
+        };
+      }
+      if (status === 'anomaly') {
+        return {
+          code: 'anomaly',
+          title: 'Suspicious data blocked:',
+          message: firstErr,
+          suggestion: 'Previous snapshot kept intact to prevent false price or stock alerts.',
+        };
+      }
+      return {
+        code: status,
+        title: 'Scan failed:',
+        message: firstErr,
+        suggestion: 'Previous snapshot kept intact. No false price or stock alerts were created.',
+      };
+    }
+
     async function addCompetitor(name, baseUrl, currency) {
       const shopId = name.toLowerCase().replace(/[^a-z0-9]+/g, '') || `shop${Date.now()}`;
       if (ENABLE_LIVE_API && appState.mode === 'live') {
         appState.runningAnalysis = true;
         appState.error = null;
+        appState.lastFailedAction = null;
         render();
         try {
           const r1 = await fetch('/api/learn', {
@@ -1189,14 +1242,39 @@ python3 api_server.py
           });
           if (!r1.ok) {
             const errBody = await r1.json().catch(() => ({}));
-            throw new Error(errBody.detail || `Learn failed (HTTP ${r1.status})`);
+            appState.lastFailedAction = { type: 'add', name, baseUrl, currency };
+            appState.error = formatLearnError(errBody, r1.status);
+            return;
           }
           const r2 = await fetch(`/api/track/${encodeURIComponent(shopId)}`, { method: 'POST' });
-          if (!r2.ok) throw new Error(`Initial analysis failed (HTTP ${r2.status})`);
+          const r2Body = await r2.json().catch(() => ({}));
+          if (!r2.ok) {
+            appState.lastFailedAction = { type: 'track', shopId };
+            appState.error = {
+              code: 'error',
+              title: 'Initial scan failed:',
+              message: r2Body.detail || `Initial analysis failed (HTTP ${r2.status}).`,
+              suggestion: '',
+            };
+            return;
+          }
+          if (r2Body && r2Body.ok === false) {
+            appState.lastFailedAction = { type: 'track', shopId };
+            appState.error = formatTrackRunError(r2Body);
+            await fetchLiveOverview(true);
+            return;
+          }
+          appState.lastFailedAction = null;
           showToast(`Added and analyzed ${name}`);
           await fetchLiveOverview();
         } catch (err) {
-          appState.error = err.message;
+          appState.lastFailedAction = { type: 'add', name, baseUrl, currency };
+          appState.error = {
+            code: 'network_error',
+            title: 'Network error:',
+            message: err.message || 'Could not reach the local ShelfSnoop API.',
+            suggestion: 'Check that api_server.py is running and click Retry.',
+          };
         } finally {
           appState.runningAnalysis = false;
           render();
@@ -1258,14 +1336,37 @@ python3 api_server.py
         try {
           const url = shopId ? `/api/track/${encodeURIComponent(shopId)}` : '/api/track-all';
           const res = await fetch(url, { method: 'POST' });
+          const body = await res.json().catch(() => ({}));
           if (!res.ok) {
-            const errBody = await res.json().catch(() => ({}));
-            throw new Error(errBody.detail || `Analysis failed (HTTP ${res.status})`);
+            appState.lastFailedAction = { type: 'track', shopId: shopId || null };
+            appState.error = {
+              code: 'error',
+              title: 'Analysis error:',
+              message: body.detail || `Analysis failed (HTTP ${res.status})`,
+              suggestion: 'Previous snapshots were kept intact.',
+            };
+            return;
           }
+          const failedRun = shopId
+            ? (body && body.ok === false ? body : null)
+            : ((body.runs || []).find(r => r && r.ok === false) || null);
+          if (failedRun) {
+            appState.lastFailedAction = { type: 'track', shopId: failedRun.shop_id || shopId || null };
+            appState.error = formatTrackRunError(failedRun);
+            await fetchLiveOverview(true);
+            return;
+          }
+          appState.lastFailedAction = null;
           showToast(shopId ? `Analysis complete for ${shopId}` : 'All competitors analyzed');
           await fetchLiveOverview();
         } catch (err) {
-          appState.error = err.message;
+          appState.lastFailedAction = { type: 'track', shopId: shopId || null };
+          appState.error = {
+            code: 'network_error',
+            title: 'Analysis error:',
+            message: err.message || 'Could not reach the ShelfSnoop API.',
+            suggestion: 'Previous snapshots were kept intact.',
+          };
         } finally {
           appState.runningAnalysis = false;
           render();
@@ -1396,7 +1497,18 @@ python3 api_server.py
       // Error banner
       const errEl = document.getElementById('errorBanner');
       errEl.classList.toggle('hidden', !appState.error);
-      if (appState.error) document.getElementById('errorBannerMsg').textContent = appState.error;
+      if (appState.error) {
+        const errObj = typeof appState.error === 'string'
+          ? { title: 'Analysis error:', message: appState.error, suggestion: '', code: 'error' }
+          : appState.error;
+        document.getElementById('errorBannerTitle').textContent = errObj.title || 'Analysis error:';
+        document.getElementById('errorBannerMsg').textContent = errObj.message || 'Request failed.';
+        const hintEl = document.getElementById('errorBannerHint');
+        hintEl.textContent = errObj.suggestion || '';
+        hintEl.classList.toggle('hidden', !errObj.suggestion);
+        const tryProdBtn = document.getElementById('tryProductUrlBtn');
+        tryProdBtn.classList.toggle('hidden', errObj.code !== 'missing_product_data');
+      }
 
       // Loading & running state
       document.getElementById('loadingView').classList.toggle('hidden', !appState.loading);
@@ -1592,7 +1704,27 @@ python3 api_server.py
       appState.error = 'Simulated HTTP 429 rate-limit from competitor storefront. Retrying with backoff or Layer 2 fallback.';
       render();
     });
-    document.getElementById('retryErrorBtn').addEventListener('click', () => { appState.error = null; runAnalysis(null); });
+    document.getElementById('tryProductUrlBtn').addEventListener('click', () => {
+      const last = appState.lastFailedAction;
+      if (last && last.type === 'add') {
+        document.getElementById('inputStoreName').value = last.name || '';
+        document.getElementById('inputStoreUrl').value = last.baseUrl || '';
+        document.getElementById('inputCurrency').value = last.currency || 'USD';
+      }
+      setAddModal(true);
+      document.getElementById('inputStoreUrl').focus();
+    });
+    document.getElementById('retryErrorBtn').addEventListener('click', () => {
+      const last = appState.lastFailedAction;
+      appState.error = null;
+      if (last && last.type === 'add') {
+        addCompetitor(last.name, last.baseUrl, last.currency);
+      } else if (last && last.type === 'track') {
+        runAnalysis(last.shopId || null);
+      } else {
+        runAnalysis(null);
+      }
+    });
     document.getElementById('dismissErrorBtn').addEventListener('click', () => { appState.error = null; render(); });
     document.getElementById('emptyLoadDemoBtn').addEventListener('click', () => { loadDemo(true); showToast('Loaded clearly labeled sample data'); });
 

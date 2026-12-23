@@ -7,11 +7,12 @@ from typing import Any, Dict, List, Optional
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 from pydantic import BaseModel
 
 from config import DEFAULT_COMPETITORS
 from engine import CompetitorIntelEngine
+from models import LearnStoreError
 
 ROOT = Path(__file__).resolve().parent
 FRONTEND_HTML = ROOT / "frontend" / "index.html"
@@ -86,6 +87,23 @@ def learn_store(req: LearnStoreRequest):
             limit=req.limit,
         )
         return recipe.model_dump()
+    except LearnStoreError as exc:
+        status_map = {
+            "blocked": 403,
+            "rate_limited": 429,
+            "missing_product_data": 422,
+            "network_error": 502,
+        }
+        return JSONResponse(
+            status_code=status_map.get(exc.code, 400),
+            content={
+                "detail": str(exc),
+                "code": exc.code,
+                "http_status": exc.http_status,
+                "suggestion": exc.suggestion,
+                "details": exc.details,
+            },
+        )
     except Exception as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -140,6 +158,7 @@ def get_recipe(shop_id: str):
 
 
 if __name__ == "__main__":
+    import os
     import uvicorn
 
-    uvicorn.run(app, host="127.0.0.1", port=8000)
+    uvicorn.run(app, host="0.0.0.0", port=int(os.environ.get("PORT", "8000")))

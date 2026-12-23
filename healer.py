@@ -10,7 +10,7 @@ from urllib.parse import urljoin
 import httpx
 
 from extractors import coerce_price, execute_recipe, parse_json_payload_with_mapping
-from guardrails import validate_extraction
+from guardrails import is_blocked_response, validate_extraction
 from http_client import ResilientHttpClient
 from models import (
     DriftStatus,
@@ -321,6 +321,9 @@ def attempt_self_heal(
         # Quick probe to allow deterministic schema remap on alternate JSON endpoints too
         url = urljoin(base + "/", ep.lstrip("/"))
         probe = http_client.get(url, params=qparams)
+        if is_blocked_response(probe):
+            # Respect access rules / rate limits — do not probe alternate endpoints on block
+            return None, [], None
         if probe.status_code == 200:
             fm = FieldMapping()
             try:
@@ -345,11 +348,12 @@ def attempt_self_heal(
                 )
             )
 
-    # Step 4: Layout-proof HTML fallbacks (JSON-LD & __NEXT_DATA__ hydration)
+    # Step 4: Layout-proof HTML fallbacks (JSON-LD, __NEXT_DATA__ hydration, OpenGraph/product meta tags)
     html_targets = recipe.canary_urls or [base]
     for tier, label in (
         (ExtractionTier.HTML_JSON_LD, "fallback_html_json_ld"),
         (ExtractionTier.HTML_HYDRATION, "fallback_html_hydration"),
+        (ExtractionTier.HTML_META_TAGS, "fallback_html_meta_tags"),
     ):
         candidates.append(
             (

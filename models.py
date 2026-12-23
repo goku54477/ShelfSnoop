@@ -15,9 +15,11 @@ def utc_now_iso() -> str:
 
 class ExtractionTier(str, Enum):
     SHOPIFY_JSON = "tier_1a_shopify_json"
+    SHOPIFY_PRODUCT_JSON = "tier_1a_shopify_product_json"
     CUSTOM_API_JSON = "tier_1a_custom_json"
     HTML_JSON_LD = "tier_1b_json_ld"
     HTML_HYDRATION = "tier_1b_hydration"
+    HTML_META_TAGS = "tier_1b_meta_tags"
     BROWSER_NETWORK = "tier_2_browser_network"
 
 
@@ -144,6 +146,25 @@ class DiffSignal(BaseModel):
     summary: str
     details: Dict[str, Any] = Field(default_factory=dict)
     detected_at: str = Field(default_factory=utc_now_iso)
+
+
+class LearnStoreError(RuntimeError):
+    """Structured error raised when ShelfSnoop cannot learn a store recipe."""
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        code: str = "missing_product_data",
+        http_status: Optional[int] = None,
+        suggestion: str = "",
+        details: Optional[List[str]] = None,
+    ) -> None:
+        super().__init__(message)
+        self.code = code
+        self.http_status = http_status
+        self.suggestion = suggestion
+        self.details = list(details or [])
 
 
 class TrackRunResult(BaseModel):

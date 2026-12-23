@@ -5,7 +5,7 @@
 [![Pydantic](https://img.shields.io/badge/Validation-Pydantic%20v2-E92063.svg)](https://docs.pydantic.dev)
 [![License](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-**ShelfSnoop** is a layout-proof, canary-gated competitor intelligence engine and dashboard built for Shopify and DTC brands. Instead of brittle CSS selectors that break whenever a storefront redesigns its theme, it learns and replays each store's **underlying data layers** (Shopify JSON, custom JSON APIs, `application/ld+json`, and hydration blobs), validates every run with strict Pydantic v2 guardrails, and uses a **zero-LLM deterministic self-healer** (with an optional Anthropic/OpenAI fallback) gated by canary verification before promoting a new recipe version.
+**ShelfSnoop** is a layout-proof, canary-gated competitor intelligence engine and dashboard built for Shopify and DTC brands. Paste either a **storefront URL** or a **direct product page URL** (`/products/...`): ShelfSnoop identifies itself honestly (`ShelfSnoop/0.3`), discovers public product data through a clean fallback waterfall (catalog feed → sitemap/storefront link discovery → Shopify single-product `.json`/`.js` → `application/ld+json` → hydration blobs → product meta tags), respects site access blocks and rate limits, validates every run with strict Pydantic v2 guardrails, and preserves the last good snapshot if a scan fails.
 
 ---
 
@@ -44,17 +44,19 @@ flowchart LR
 
 | File | Responsibility |
 | :--- | :--- |
-| `frontend/index.html` | Single-file **ShelfSnoop** dashboard (3 tabs: **Dashboard**, **Catalog & History**, **Developer & System**), wired to `/api/*` with `ENABLE_LIVE_API = true`. |
-| `api_server.py` | FastAPI server serving `frontend/index.html` at `/` and endpoints `/api/overview`, `/api/health`, `/api/products`, `/api/history/{shop_id}`, `/api/learn`, `/api/track/{shop_id}`, `/api/track-all`, `/api/demo`, `/api/signals`, and `/api/recipes/{shop_id}`. |
-| `engine.py` | Orchestrates **Learn → Track → Validate → Self-Heal → Diff** via `CompetitorIntelEngine`. |
-| `http_client.py` | Rate-limited HTTP client preferring `curl_cffi` Chrome TLS impersonation when installed, with clean `httpx` fallback. |
-| `extractors.py` | Tier 1A (`/products.json`, custom JSON API), Tier 1B (`application/ld+json`, `__NEXT_DATA__`), and optional Tier 2 Playwright network interception. |
-| `guardrails.py` & `models.py` | Pydantic v2 contracts (`price > 0`, non-empty title), block/challenge detection, 404 drift classification, and >55% drop anomaly flags. |
-| `healer.py` | Zero-LLM deterministic synonym/structure remapper, optional LLM fallback (only if `ANTHROPIC_API_KEY` or `OPENAI_API_KEY` is set), alternate endpoint/tier waterfall, and **canary verification gate**. |
+| `frontend/index.html` | Single-file **ShelfSnoop** dashboard (3 tabs: **Dashboard**, **Catalog & History**, **Developer & System**), wired to `/api/*` with `ENABLE_LIVE_API = true`. Accepts storefront or direct `/products/...` URLs, shows structured errors (blocked / rate-limited / missing data with product-URL hint), checks JSON `ok: false`, and retries the failed `Add Competitor` action. |
+| `api_server.py` | FastAPI server serving `frontend/index.html` at `/` and endpoints `/api/overview`, `/api/health`, `/api/products`, `/api/history/{shop_id}`, `/api/learn`, `/api/track/{shop_id}`, `/api/track-all`, `/api/demo`, `/api/signals`, and `/api/recipes/{shop_id}`. Returns structured HTTP `403` (blocked), `429` (rate-limited), `422` (missing product data + suggestion), and `502` (network error) responses from `/api/learn`. |
+| `main.py` & `embarko.json` | Cloud entry point binding `0.0.0.0:$PORT` and public deployment config (`"lock": false`). |
+| `engine.py` | Orchestrates **Learn → Track → Validate → Self-Heal → Diff** via `CompetitorIntelEngine`. Supports storefront URLs and direct product URLs, stops immediately on `401`/`403`/`429`/`503`/challenges without bypassing, and keeps the last good snapshot on failure. |
+| `http_client.py` | Rate-limited HTTP client using an honest `ShelfSnoop/0.3` User-Agent (`httpx` by default). |
+| `extractors.py` | Tier 1A (`/products.json`, custom JSON API, Shopify single-product `/products/<handle>.json` & `.js` with cents conversion), Tier 1B (`application/ld+json`, `__NEXT_DATA__`, OpenGraph/product meta tags), sitemap/homepage product URL discovery, and optional Tier 2 Playwright network interception. |
+| `guardrails.py` & `models.py` | Pydantic v2 contracts (`price > 0`, non-empty title), `classify_access_issue()` (blocked vs. rate-limited), `LearnStoreError`, 404 drift classification, and >55% drop anomaly flags. |
+| `healer.py` | Zero-LLM deterministic synonym/structure remapper, optional LLM fallback (only if `ANTHROPIC_API_KEY` or `OPENAI_API_KEY` is set), alternate endpoint/tier waterfall (including meta tags), and **canary verification gate**. Stops immediately on blocked/rate-limited responses. |
 | `storage.py` | JSON `RecipeRegistry`, SQLite `SnapshotStore` (with Windows-safe `@contextmanager` connection closing), price history queries, and DTC signal diffing (`PRICE_DROP`, `PRICE_INCREASE`, `PROMO_ALERT`, `COMPETITOR_OOS_OPPORTUNITY`, `VARIANT_STOCKOUT`, `RESTOCK`, `NEW_SKU`). |
 | `cli.py` | CLI commands: `learn`, `track`, `diff`, `health`, `demo`. |
 | `mcp_server.py` | MCP server (FastMCP if installed, built-in stdio JSON-RPC fallback otherwise). |
 | `tests/test_api_flow.py` | FastAPI `TestClient` flow test (empty state → learn → Run #1 → Run #2 → trends/signals → `/` HTML). |
+| `tests/test_discovery_and_errors.py` | Tests honest User-Agent, sitemap → JSON-LD discovery, homepage link → meta tags fallback, direct product `.json`/`.js` (cents conversion), immediate stop on `403`/`429`, HTTP `422` product-URL suggestion, and preserved snapshot/zero false alerts on blocked track. |
 | `tests/test_e2e.py` | Local mock breakage/self-heal resilience suite + live Shopify preset store checks. |
 
 ---
@@ -109,16 +111,17 @@ $env:OPENAI_API_KEY=''; $env:ANTHROPIC_API_KEY=''
 ## Reproduce the Tests
 
 ```powershell
-# 1. FastAPI end-to-end flow test (in-memory mock HTTP, temp DB)
+# 1. Honest UA, discovery, direct product URLs, meta tags & access errors
 $env:SCI_DATA_DIR="$env:TEMP\shelfsnoop-api-test"; $env:OPENAI_API_KEY=''; $env:ANTHROPIC_API_KEY=''
+.\.venv\Scripts\python.exe tests/test_discovery_and_errors.py
+
+# 2. FastAPI end-to-end flow test (in-memory mock HTTP, temp DB)
 .\.venv\Scripts\python.exe tests/test_api_flow.py
 
-# 2. Local breakage & self-healing resilience suite (localhost mock server only)
-$env:OPENAI_API_KEY=''; $env:ANTHROPIC_API_KEY=''
+# 3. Local breakage & self-healing resilience suite (localhost mock server only)
 .\.venv\Scripts\python.exe -c "import json, tests.test_e2e as t; print(json.dumps(t.run_mock_resilience_tests(), indent=2))"
 
-# 3. Optional: run the full test_e2e.py (includes live requests to Gym+Coffee, Grind, Allbirds)
-$env:OPENAI_API_KEY=''; $env:ANTHROPIC_API_KEY=''
+# 4. Optional: run the full test_e2e.py (includes live requests to Gym+Coffee, Grind, Allbirds)
 .\.venv\Scripts\python.exe tests/test_e2e.py
 ```
 
@@ -127,9 +130,13 @@ $env:OPENAI_API_KEY=''; $env:ANTHROPIC_API_KEY=''
 ## Verified Capabilities
 
 - **Windows compatibility fixes**: `fastapi>=0.110.0` and `uvicorn>=0.29.0` included in `requirements.txt`, and `SnapshotStore._connect()` uses `@contextmanager` to close SQLite connections cleanly (fixing `PermissionError: [WinError 32]` during temp-dir cleanup).
+- **Honest identification & respectful access handling**: Sends `ShelfSnoop/0.3 (+https://github.com/goku54477/ShelfSnoop)` by default, stops immediately on `401`/`403`/`429`/`503`/bot challenges without attempting workarounds, keeps the last good snapshot, and generates zero false alerts on failed scans.
+- **Storefront + direct product URL support**: Accepts root storefront URLs or direct `/products/...` URLs; falls back from `/products.json` to public sitemaps/homepage links, Shopify single-product `.json`/`.js` endpoints (with cents conversion), JSON-LD, hydration blobs, and OpenGraph/product meta tags.
+- **Clear error handling & working Retry**: Backend returns structured `403` (`blocked`), `429` (`rate_limited`), `422` (`missing_product_data` with direct-product-URL hint), and `502` (`network_error`) responses. Frontend displays distinct messages, checks JSON `ok: false` on `/api/track`, and reruns the exact failed `Add Competitor` request on **Retry**.
 - **Local automated suites**:
-  - `tests/test_api_flow.py`: **5/5 passing** (empty state, `/api/learn`, Run #1 promo alert + 1-snapshot trend gate, Run #2 price drop + OOS opportunity + 2-snapshot trend, `/` HTML check).
-  - `tests/test_e2e.py:run_mock_resilience_tests()`: **6/6 passing** (learn/replay, HTML/CSS redesign immunity, DTC diff signals, deterministic schema drift remap `v1 → v2`, HTTP 404 → JSON-LD fallback `v2 → v3`, silent HTTP 200 `price=0.00` guardrail block).
+  - `tests/test_discovery_and_errors.py`: **9/9 passing**.
+  - `tests/test_api_flow.py`: **5/5 passing**.
+  - `tests/test_e2e.py:run_mock_resilience_tests()`: **6/6 passing**.
 - **Live public Shopify smoke tests (`httpx`, no API keys, `/products.json?limit=1`)**:
   - **Gym+Coffee** (`gympluscoffee.com`): HTTP `200`, valid product title, normalized price, variant availability (`6/6`).
   - **Grind** (`grind.co.uk`): HTTP `200`, valid product title, normalized price, variant availability (`1/1`).
@@ -140,12 +147,12 @@ $env:OPENAI_API_KEY=''; $env:ANTHROPIC_API_KEY=''
 
 ## Known Limitations
 
+- **Stores that block automated clients**: Large storefronts with WAF/bot protection (e.g., `gymshark.com` returns HTTP `403` to `httpx`) are reported as blocked rather than bypassed.
 - **Shopify `/products.json` omits `currency` and `url`**: On tested live stores, product URLs are constructed from `handle` and currency falls back to the configured `currency_hint` (`EUR`, `GBP`, `USD`).
 - **Self-Healing Lab in the UI is a simulator**: The 4 buttons in **Developer & System → Self-Healing Lab** update only the in-memory UI state/log box and do not execute backend healing or modify SQLite/recipes.
-- **Silent `ok: false` handling in frontend**: `frontend/index.html` checks HTTP `res.ok` on `/api/track` rather than the JSON payload's `ok` boolean, so a guardrail-blocked run returned with HTTP `200` can still display a completion toast.
 - **Eager initialization on import**: `api_server.py` instantiates `CompetitorIntelEngine()` at module import time, which creates `./data/` (empty `recipes/` and `snapshots.db`) if `SCI_DATA_DIR` is not set before importing `api_server`.
 - **Minor SVG chart clipping**: In narrow viewports or flat 2-point charts, the leftmost/rightmost x-axis date labels inside the Pricing trend SVG can clip slightly at the chart edges, and long SKU titles wrap in the dropdown.
-- **Non-blocking `StarletteDeprecationWarning`**: `tests/test_api_flow.py` logs a deprecation notice under newer Starlette/FastAPI versions about `httpx` vs `httpx2` in `TestClient`.
+- **Non-blocking `StarletteDeprecationWarning`**: `tests/test_api_flow.py` and `tests/test_discovery_and_errors.py` log a deprecation notice under newer Starlette/FastAPI versions about `httpx` vs `httpx2` in `TestClient`.
 
 ---
 

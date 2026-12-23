@@ -4,13 +4,131 @@ from __future__ import annotations
 
 import json
 import re
+import xml.etree.ElementTree as ET
 from typing import Any, Dict, List, Optional, Tuple
-from urllib.parse import urljoin
+from urllib.parse import urljoin, urlparse
 
 from bs4 import BeautifulSoup
 
+from guardrails import is_blocked_response
 from http_client import HttpResponse, ResilientHttpClient
 from models import ExtractionTier, FieldMapping, ProductRecord, SiteRecipe, VariantRecord
+
+
+_PRODUCT_PATH_RE = re.compile(r"(?:/collections/[^/?#]+)?/products/([^/?#]+)", re.I)
+
+
+def parse_input_url(raw_url: str) -> Tuple[str, Optional[str], Optional[str]]:
+    """Split user input into (origin_url, direct_product_url, shopify_handle)."""
+    cleaned = raw_url.strip()
+    if not cleaned:
+        return "", None, None
+    if not re.match(r"^https?://", cleaned, re.I):
+        cleaned = f"https://{cleaned}"
+    parsed = urlparse(cleaned)
+    origin = f"{parsed.scheme}://{parsed.netloc}".rstrip("/")
+    match = _PRODUCT_PATH_RE.search(parsed.path or "")
+    if match:
+        handle = match.group(1).strip()
+        # Strip trailing .json or .js if a user pasted an API endpoint directly
+        handle = re.sub(r"\.(?:json|js)$", "", handle, flags=re.I)
+        if handle and handle.lower() not in ("all", ""):
+            product_url = urljoin(origin + "/", f"products/{handle}")
+            return origin, product_url, handle
+    return origin, None, None
+
+
+def _coerce_shopify_js_price(value: Any) -> Optional[float]:
+    """Shopify /products/<handle>.js encodes prices as integer cents (e.g. 7900 -> 79.00)."""
+    if value is None or isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return round(value / 100.0, 2)
+    if isinstance(value, float):
+        return round(value, 2)
+    if isinstance(value, str):
+        s = value.strip()
+        if s.isdigit():
+            return round(int(s) / 100.0, 2)
+        return coerce_price(s)
+    return coerce_price(value)
+
+
+def parse_shopify_product_js(
+    payload: Any,
+    page_url: str,
+    recipe: SiteRecipe,
+) -> Tuple[List[ProductRecord], List[str]]:
+    """Parse a Shopify single-product /products/<handle>.js JSON payload."""
+    if not isinstance(payload, dict) or not payload.get("title"):
+        return [], ["Shopify product .js payload missing product object or title"]
+
+    handle = str(payload.get("handle") or page_url.rstrip("/").split("/")[-1]).strip()
+    raw_id = str(payload.get("id") or handle)
+    title = str(payload.get("title") or "").strip()
+    vendor = str(payload.get("vendor")) if payload.get("vendor") else None
+    product_type = str(payload.get("type") or payload.get("product_type") or "") or None
+    currency = str(payload.get("currency") or recipe.currency_hint or "USD").upper()
+    prod_url = urljoin(recipe.base_url.rstrip("/") + "/", f"products/{handle}")
+
+    variants: List[VariantRecord] = []
+    raw_variants = payload.get("variants") if isinstance(payload.get("variants"), list) else []
+    for idx, v in enumerate(raw_variants):
+        if not isinstance(v, dict):
+            continue
+        v_price = _coerce_shopify_js_price(v.get("price"))
+        if v_price is None or v_price <= 0:
+            continue
+        v_cmp = _coerce_shopify_js_price(v.get("compare_at_price"))
+        v_avail = coerce_bool(v.get("available"), default=True)
+        variants.append(
+            VariantRecord(
+                variant_id=str(v.get("id") or f"{raw_id}-{idx}"),
+                sku=str(v.get("sku")) if v.get("sku") else None,
+                title=str(v.get("title") or "Default"),
+                price=v_price,
+                compare_at_price=v_cmp if (v_cmp and v_cmp > 0) else None,
+                available=v_avail,
+            )
+        )
+
+    if not variants:
+        direct_price = _coerce_shopify_js_price(payload.get("price"))
+        if direct_price is None or direct_price <= 0:
+            return [], [f"Shopify product .js '{handle}' missing valid price"]
+        cmp_price = _coerce_shopify_js_price(payload.get("compare_at_price"))
+        avail = coerce_bool(payload.get("available"), default=True)
+        variants.append(
+            VariantRecord(
+                variant_id=raw_id,
+                title="Default",
+                price=direct_price,
+                compare_at_price=cmp_price if (cmp_price and cmp_price > 0) else None,
+                available=avail,
+            )
+        )
+
+    avail_v = [v for v in variants if v.available]
+    ref = min(avail_v or variants, key=lambda v: v.price)
+    return [
+        ProductRecord(
+            shop_id=recipe.shop_id,
+            product_id=raw_id,
+            handle=handle,
+            title=title,
+            vendor=vendor,
+            product_type=product_type,
+            url=prod_url,
+            currency=currency,
+            price=ref.price,
+            compare_at_price=ref.compare_at_price,
+            discount_pct=ref.discount_pct,
+            available=len(avail_v) > 0,
+            variants_total=len(variants),
+            variants_in_stock=len(avail_v),
+            variants=variants,
+        )
+    ], []
 
 
 def resolve_dotted(obj: Any, path: str, default: Any = None) -> Any:
@@ -368,6 +486,160 @@ def extract_via_browser_network(
     return [], ["Tier 2 browser captured no valid product JSON or JSON-LD"]
 
 
+def extract_from_meta_tags(html: str, page_url: str, recipe: SiteRecipe) -> Tuple[List[ProductRecord], List[str]]:
+    """Tier 1B: Extract product title, price, currency, and availability from OpenGraph/product meta tags."""
+    soup = BeautifulSoup(html, "html.parser")
+    meta: Dict[str, str] = {}
+    for tag in soup.find_all("meta"):
+        key = (tag.get("property") or tag.get("name") or "").strip().lower()
+        val = (tag.get("content") or "").strip()
+        if key and val and key not in meta:
+            meta[key] = val
+
+    price = None
+    for pk in ("product:price:amount", "og:price:amount", "price"):
+        if pk in meta:
+            pv = coerce_price(meta[pk])
+            if pv is not None and pv > 0:
+                price = pv
+                break
+    if price is None and "twitter:data1" in meta:
+        pv = coerce_price(meta["twitter:data1"])
+        if pv is not None and pv > 0:
+            price = pv
+
+    title = meta.get("og:title") or meta.get("twitter:title") or ""
+    if not title and soup.title and soup.title.string:
+        title = soup.title.string.strip()
+
+    if not price or not title:
+        return [], ["No valid product meta tags (price/title) found in HTML"]
+
+    currency = (
+        meta.get("product:price:currency")
+        or meta.get("og:price:currency")
+        or recipe.currency_hint
+        or "USD"
+    ).upper()
+    avail_raw = meta.get("product:availability") or meta.get("og:availability")
+    available = coerce_bool(avail_raw, default=True) if avail_raw else True
+    prod_url = meta.get("og:url") or page_url
+    vendor = meta.get("product:brand") or meta.get("og:site_name") or None
+    handle = prod_url.rstrip("/").split("/")[-1].split("?")[0] or re.sub(r"\W+", "-", title.lower())
+
+    v = VariantRecord(
+        variant_id=handle,
+        title="Default",
+        price=price,
+        available=available,
+    )
+    return [
+        ProductRecord(
+            shop_id=recipe.shop_id,
+            product_id=handle,
+            handle=handle,
+            title=title,
+            vendor=vendor,
+            url=prod_url,
+            currency=currency,
+            price=v.price,
+            available=available,
+            variants_total=1,
+            variants_in_stock=1 if available else 0,
+            variants=[v],
+        )
+    ], []
+
+
+def _extract_product_urls_from_sitemap_xml(xml_text: str, origin: str, max_urls: int) -> Tuple[List[str], List[str]]:
+    """Return (product_urls, child_product_sitemap_urls) from a sitemap XML document."""
+    product_urls: List[str] = []
+    child_sitemaps: List[str] = []
+    try:
+        root = ET.fromstring(xml_text)
+    except ET.ParseError:
+        return [], []
+
+    origin_host = urlparse(origin).netloc.lower()
+    for elem in root.iter():
+        tag = elem.tag.split("}")[-1].lower()
+        if tag == "loc" and elem.text:
+            loc = elem.text.strip()
+            if not loc:
+                continue
+            parsed = urlparse(loc)
+            if parsed.netloc.lower() != origin_host:
+                continue
+            if "sitemap" in parsed.path.lower() and "product" in parsed.path.lower() and parsed.path.lower().endswith(".xml"):
+                if loc not in child_sitemaps:
+                    child_sitemaps.append(loc)
+            elif _PRODUCT_PATH_RE.search(parsed.path or ""):
+                clean_loc = f"{parsed.scheme}://{parsed.netloc}{parsed.path}"
+                if clean_loc not in product_urls:
+                    product_urls.append(clean_loc)
+                    if len(product_urls) >= max_urls:
+                        break
+    return product_urls, child_sitemaps
+
+
+def discover_product_urls(
+    base_url: str,
+    http_client: ResilientHttpClient,
+    max_urls: int = 3,
+) -> Tuple[List[str], Optional[HttpResponse]]:
+    """Discover public product URLs via sitemaps or homepage links; stop immediately on blocks/rate-limits."""
+    origin = base_url.rstrip("/")
+    origin_host = urlparse(origin).netloc.lower()
+
+    # 1. Shopify standard product sitemap
+    sm_prod = http_client.get(urljoin(origin + "/", "sitemap_products_1.xml"))
+    if is_blocked_response(sm_prod):
+        return [], sm_prod
+    if sm_prod.status_code == 200 and "<loc>" in sm_prod.text.lower():
+        urls, _ = _extract_product_urls_from_sitemap_xml(sm_prod.text, origin, max_urls)
+        if urls:
+            return urls, sm_prod
+
+    # 2. Root sitemap.xml (follow at most 1 child product sitemap)
+    sm_root = http_client.get(urljoin(origin + "/", "sitemap.xml"))
+    if is_blocked_response(sm_root):
+        return [], sm_root
+    if sm_root.status_code == 200 and "<loc>" in sm_root.text.lower():
+        urls, child_sitemaps = _extract_product_urls_from_sitemap_xml(sm_root.text, origin, max_urls)
+        if urls:
+            return urls, sm_root
+        if child_sitemaps:
+            child_resp = http_client.get(child_sitemaps[0])
+            if is_blocked_response(child_resp):
+                return [], child_resp
+            if child_resp.status_code == 200 and "<loc>" in child_resp.text.lower():
+                urls, _ = _extract_product_urls_from_sitemap_xml(child_resp.text, origin, max_urls)
+                if urls:
+                    return urls, child_resp
+
+    # 3. Storefront homepage links
+    home = http_client.get(origin + "/")
+    if is_blocked_response(home):
+        return [], home
+    if home.status_code == 200:
+        soup = BeautifulSoup(home.text, "html.parser")
+        found: List[str] = []
+        for a in soup.find_all("a", href=True):
+            href = urljoin(origin + "/", a["href"].strip())
+            parsed = urlparse(href)
+            if parsed.netloc.lower() != origin_host:
+                continue
+            if _PRODUCT_PATH_RE.search(parsed.path or ""):
+                clean = f"{parsed.scheme}://{parsed.netloc}{parsed.path}"
+                if clean not in found:
+                    found.append(clean)
+                    if len(found) >= max_urls:
+                        break
+        return found, home
+
+    return [], home
+
+
 def execute_recipe(
     recipe: SiteRecipe,
     http_client: ResilientHttpClient,
@@ -388,7 +660,24 @@ def execute_recipe(
         products, errors = parse_json_payload_with_mapping(payload, recipe)
         return resp, products, errors
 
-    if recipe.tier in (ExtractionTier.HTML_JSON_LD, ExtractionTier.HTML_HYDRATION):
+    if recipe.tier == ExtractionTier.SHOPIFY_PRODUCT_JSON:
+        url = urljoin(base + "/", recipe.endpoint_path.lstrip("/"))
+        resp = http_client.get(url, params=recipe.query_params)
+        if is_blocked_response(resp):
+            return resp, [], [f"HTTP {resp.status_code} from {url}"]
+        if resp.status_code != 200:
+            return resp, [], [f"HTTP {resp.status_code} from {url}"]
+        try:
+            payload = resp.json()
+        except Exception as exc:
+            return resp, [], [f"Invalid JSON from {url}: {exc}"]
+        if recipe.endpoint_path.lower().endswith(".js"):
+            products, errors = parse_shopify_product_js(payload, url, recipe)
+        else:
+            products, errors = parse_json_payload_with_mapping(payload, recipe)
+        return resp, products, errors
+
+    if recipe.tier in (ExtractionTier.HTML_JSON_LD, ExtractionTier.HTML_HYDRATION, ExtractionTier.HTML_META_TAGS):
         urls = target_urls or recipe.canary_urls or [urljoin(base + "/", recipe.endpoint_path.lstrip("/"))]
         all_products: List[ProductRecord] = []
         all_errors: List[str] = []
@@ -396,13 +685,17 @@ def execute_recipe(
         for u in urls:
             resp = http_client.get(u)
             last_resp = resp
+            if is_blocked_response(resp):
+                return resp, [], [f"HTTP {resp.status_code} from {u}"]
             if resp.status_code != 200:
                 all_errors.append(f"HTTP {resp.status_code} from {u}")
                 continue
             if recipe.tier == ExtractionTier.HTML_JSON_LD:
                 prods, errs = extract_from_json_ld(resp.text, u, recipe)
-            else:
+            elif recipe.tier == ExtractionTier.HTML_HYDRATION:
                 prods, errs = extract_from_hydration(resp.text, u, recipe)
+            else:
+                prods, errs = extract_from_meta_tags(resp.text, u, recipe)
             all_products.extend(prods)
             all_errors.extend(errs)
         return last_resp, all_products, all_errors

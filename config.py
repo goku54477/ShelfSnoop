@@ -6,14 +6,14 @@ import os
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent
-DATA_DIR = Path(os.environ.get("SCI_DATA_DIR", str(BASE_DIR / "data")))
+DATA_DIR = Path(os.environ.get("SCI_DATA_DIR") or os.environ.get("DATA_DIR") or str(BASE_DIR / "data"))
 RECIPES_DIR = DATA_DIR / "recipes"
 DB_PATH = DATA_DIR / "snapshots.db"
 
-# Default User-Agent (respects standard crawler etiquette; override via env if needed)
+# Default User-Agent: honest identifier (override via SCI_USER_AGENT if needed)
 DEFAULT_USER_AGENT = os.environ.get(
     "SCI_USER_AGENT",
-    "Mozilla/5.0 (compatible; Google-Agent; +https://developers.google.com/crawling/docs/crawlers-fetchers/google-agent)",
+    "ShelfSnoop/0.3 (+https://github.com/goku54477/ShelfSnoop)",
 )
 
 # Guardrail thresholds

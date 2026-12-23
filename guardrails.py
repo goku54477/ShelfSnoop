@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 
 from config import MAX_PRICE_DROP_RATIO
 from http_client import HttpResponse
@@ -19,13 +19,31 @@ BLOCKED_SIGNATURES = (
 )
 
 
-def is_blocked_response(resp: Optional[HttpResponse]) -> bool:
+def classify_access_issue(resp: Optional[HttpResponse]) -> Optional[Tuple[str, str]]:
+    """Return (code, message) if the target blocked or rate-limited ShelfSnoop, else None."""
     if resp is None:
-        return False
-    if resp.status_code in (401, 403, 429, 503):
-        return True
+        return None
+    if resp.status_code in (429, 503):
+        return (
+            "rate_limited",
+            f"Rate-limited by storefront (HTTP {resp.status_code} at {resp.url}). Wait a minute and try again.",
+        )
+    if resp.status_code in (401, 403):
+        return (
+            "blocked",
+            f"Blocked by storefront (HTTP {resp.status_code} at {resp.url}). ShelfSnoop respects site access rules and does not bypass blocks.",
+        )
     low = resp.text[:4000].lower()
-    return any(sig in low for sig in BLOCKED_SIGNATURES)
+    if any(sig in low for sig in BLOCKED_SIGNATURES):
+        return (
+            "blocked",
+            f"Blocked by bot/challenge protection at {resp.url}. ShelfSnoop respects site access rules and does not bypass challenges.",
+        )
+    return None
+
+
+def is_blocked_response(resp: Optional[HttpResponse]) -> bool:
+    return classify_access_issue(resp) is not None
 
 
 def validate_extraction(
@@ -35,11 +53,12 @@ def validate_extraction(
     previous_prices: Optional[Dict[str, float]] = None,
 ) -> ValidationReport:
     """Classify extraction outcome cleanly into OK, BLOCKED, SCHEMA_DRIFT, ANOMALY, or EMPTY."""
-    if is_blocked_response(resp):
-        code = resp.status_code if resp else "unknown"
+    access_issue = classify_access_issue(resp)
+    if access_issue is not None:
+        _, msg = access_issue
         return ValidationReport(
             status=DriftStatus.BLOCKED,
-            errors=[f"Target blocked request (HTTP {code})"] + errors,
+            errors=[msg] + errors,
         )
 
     if resp is not None and resp.status_code == 404:
